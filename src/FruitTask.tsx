@@ -17,22 +17,22 @@ function Apple({color}:{color:string}){
   </svg>
 }
 
-export function FruitTask({id}:{id:number}){
-  const key = 'fruit-task-' + id
+export function FruitTask({id,index,onSelect}:{id:number,index:number,onSelect:()=>void}){
+  const key = 'fruit-task-' + id + (index ? '-'+index : '')
   const [task,setTask] = useState<typeof initialTask>(() => {
     const saved = localStorage.getItem(key)
-    return saved ? JSON.parse(saved) : initialTask
+    if(saved) return JSON.parse(saved)
+    return index ? {...initialTask,title:'New task '+(index+1),body:''} : initialTask
   })
   const [draft,setDraft] = useState(task)
   const dialog = useRef<HTMLDialogElement>(null)
   return <>
-    <button className="fruit" data-tree={id} aria-label={'Open task: '+task.title}
+    <button className="fruit" data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
       title={task.title} onClick={()=>{
+        onSelect()
         setDraft(task)
         dialog.current?.showModal()
-      }}>
-      <Apple color={task.color}/>
-    </button>
+      }}/>
     <dialog ref={dialog} className="task" aria-label="Fruit task"
       onClick={event=>{
         if(event.target !== event.currentTarget) return

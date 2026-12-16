@@ -94,12 +94,21 @@ header h1 svg{display:none}
 canvas{height:calc(100% - 128px)}
 }
 
-button.fruit,button.fruit:hover{
-  position:absolute;left:0;top:0;translate:-50% -50%;width:max(40px,var(--size));height:max(40px,var(--size));
-  background:none;border:0;box-shadow:none;padding:0;visibility:visible
+nav button:disabled{opacity:.55;cursor:not-allowed}
+.canopy{
+  position:absolute;left:0;top:0;pointer-events:none
 }
-.fruit svg{width:calc(var(--size) / 2);height:calc(var(--size) / 2);filter:drop-shadow(0 1.5px 1px #14351366)}
-.fruit:hover svg,.fruit:focus-visible svg{scale:1.12}
+.canopy.selected::before{
+  content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;
+  width:calc(var(--size) * 2.4);aspect-ratio:1;border-radius:50%;
+  border:3px solid #ffdf72;box-shadow:0 0 0 2px #fffbed,0 2px 8px #344d3855
+}
+button.fruit,button.fruit:hover{
+  position:absolute;translate:-50% -50%;width:var(--hit);height:var(--hit);
+  background:none;border:0;box-shadow:none;padding:0
+}
+.fruit:focus-visible{outline:2px solid white}
+.task{pointer-events:auto}
 .task form,.task label{display:grid;gap:5px}
 .task form{gap:16px}
 .task h2,.task form>div{display:flex;align-items:center;gap:12px}

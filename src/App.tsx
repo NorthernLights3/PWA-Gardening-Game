@@ -140,7 +140,13 @@ function Weekday(){
 export default function App(){
   const [previousBoard]=useState(()=>readBoard('garden-board'))
   const [board,setBoard]=useState(()=>readBoard(boardKey) ?? createBoard())
-  const [tool,setTool]=useState<Tool>('New')
+  const [tool,setTool]=useState<Exclude<Tool,'New'> | null>(null)
+  const [selected,setSelected]=useState<number | null>(null)
+  const [counts,setCounts]=useState<Record<number,number>>(()=>
+    JSON.parse(localStorage.getItem('fruit-counts') ?? '{}')
+  )
+  const trees=board.flatMap((kind,id)=>isTree(kind) ? [id] : [])
+  const target=trees.length===1 ? trees[0] : selected
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
@@ -151,8 +157,26 @@ export default function App(){
     setNotice(message)
     timer.current=window.setTimeout(()=>setNotice(''),1800)
   }
+  function selectTree(id:number){
+    setSelected(id)
+    setTool(null)
+    setNotice('')
+  }
+  function addFruit(){
+    if(target===null)return
+    setTool(null)
+    setCounts(current=>({...current,[target]:(current[target] ?? 1)+1}))
+    tell('Fruit added! Tap it to edit the task.')
+  }
+  useEffect(()=>{
+    localStorage.setItem('fruit-counts',JSON.stringify(counts))
+  },[counts])
   const act=useEffectEvent((id:number)=>{
     const kind=board[id]
+    if(isTree(kind) && tool!=='Clear'){
+      selectTree(id)
+      return
+    }
     let next:string
     if(tool==='Water'){
       if(!stages[Number(kind)])return tell('Water a planted seed or sprout')
@@ -162,11 +186,14 @@ export default function App(){
     }else if(tool==='Clear')next='grass'
     else if(kind!=='grass')return tell('Clear this block first')
     else if(tool==='Tree')next=['tree','apple','pink'][Math.floor(Math.random()*3)]
-    else if(tool==='New'){
+    else if(tool===null){
       next='0'
       tell('Seed planted! Use Water to grow it.')
     }else next=tool.toLowerCase()
-    if(next!==kind)setBoard(board.with(id,next))
+    if(next!==kind){
+      if(isTree(kind) || isTree(next))setSelected(null)
+      setBoard(board.with(id,next))
+    }
   })
   useEffect(()=>{
     const instance=garden(canvas.current!,id=>act(id))
@@ -192,20 +219,38 @@ export default function App(){
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
-    {board.map((kind,id)=>isTree(kind) && <FruitTask key={id} id={id}/>)}
+    {trees.map(id=>{
+      const count=counts[id] ?? 1
+      return <div key={id} data-tree={id} data-count={count} className={selected===id ? 'canopy selected' : 'canopy'}>
+        {Array.from({length:count},(_,index)=>
+          <FruitTask key={index} id={id} index={index} onSelect={()=>selectTree(id)}/>
+        )}
+      </div>
+    })}
     <footer>
       <output>{notice}</output>
       <button aria-label="Rotate left" onClick={()=>game.current?.rotate(-1)}><Icon name="Rotate"/></button>
-      <nav aria-label="Garden tools">{tools.map(name=><button key={name} aria-pressed={tool===name} onClick={()=>{setTool(name);setNotice('')}}><Icon name={name}/>{name}</button>)}</nav>
+      <nav aria-label="Garden tools">
+        {tools.map(name=>name==='New' ?
+          <button key={name} disabled={target===null} onClick={addFruit}
+            title={target!==null ? 'Add a fruit' : trees.length ? 'Select a tree first' : 'Plant a tree first'}>
+            <Icon name={name}/>{name}
+          </button> :
+          <button key={name} aria-pressed={tool===name} onClick={()=>{setTool(tool===name ? null : name);setNotice('')}}>
+            <Icon name={name}/>{name}
+          </button>
+        )}
+      </nav>
       <button aria-label="Rotate right" onClick={()=>game.current?.rotate(1)}><Icon name="Rotate"/></button>
     </footer>
     <dialog ref={dialog}>
       <h2>Grow your garden</h2>
-      <p>Tap an apple to edit its task, priority and color.</p>
-      <p>Pick a tool, then tap a grass block. Choose New to plant a seed, then water it four times to grow a sunflower.</p>
+      <p>Tap New to add a fruit. If you have several trees, tap a tree first. Tap an apple to edit its task, priority and color.</p>
+      <p>Tap the active tool to deselect it. With no tool selected, tap grass to plant a seed, then water it four times to grow a sunflower.</p>
       <p>Add trees, paths and ponds, or use Clear to turn a block back into grass. Rotate the garden to reach hidden blocks.</p>
       <p>Your garden saves on this device.</p>
       {previousBoard && <p><button onClick={()=>{
+        setSelected(null)
         setBoard(previousBoard)
         dialog.current?.close()
       }}>Restore previous garden</button></p>}

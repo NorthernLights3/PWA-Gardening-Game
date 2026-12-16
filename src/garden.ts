@@ -26,11 +26,15 @@ export function createBoard(){
 
 const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
 const sphere = new T.SphereGeometry(1,10,8).toNonIndexed()
+const leaves = new T.MeshStandardMaterial({
+  vertexColors:true,transparent:true,opacity:.8,depthWrite:false,roughness:1,
+})
 const puff = new T.DodecahedronGeometry(1,1)
 const boxes = new Map<string,T.BufferGeometry>()
 
 function block(kind:string,id:number) {
   const parts:T.BufferGeometry[]=[]
+  let foliageStart=0
   function shape(base:T.BufferGeometry,color:string,x:number,y:number,z:number,w=1,h=1,d=1,angle=0) {
     const g=base.clone().scale(w,h,d).rotateZ(angle).translate(x,y,z)
     const rgb=new T.Color(color)
@@ -74,14 +78,10 @@ function block(kind:string,id:number) {
   if(isTree(kind)){
     const pink=kind==='pink'
     box('#97522e',0,.51,0,.27,1.02,.27)
+    foliageStart=parts.length
     const palette=pink?['#ff84a6','#ffabc3','#ffbfd0']:kind==='apple'?['#439941','#65bf42','#91d442']:['#21945b','#39b461','#69cd62']
     for(let i=0;i<5;i++) shape(puff,palette[i%2],Math.cos(i*1.257)*.35,1.02+i*.034,Math.sin(i*1.257)*.35,.48,.51,.48)
     shape(puff,palette[2],0,1.55,0,.64,.63,.64)
-    for(let i=0;i<8;i++){
-      const a=i*.785
-      const r=i%2?.58:.8
-      ball(pink?'#fff0e1':'#a4e555',Math.cos(a)*r,i%2?1.68:1.16,Math.sin(a)*r,.066)
-    }
   }
   if(kind==='fence'){
     const start=parts.length
@@ -119,7 +119,13 @@ function block(kind:string,id:number) {
     if(kind==='0') ball('#ffdb92',0,.12,0,.08,.095,.08)
     else flower(0,0,.13+Number(kind)*.19,'#ffbe00',Number(kind))
   }
-  const mesh=new T.Mesh(mergeGeometries(parts),material)
+  const geometry=mergeGeometries(parts)
+  if(foliageStart){
+    const firstLeaf=parts.slice(0,foliageStart).reduce((sum,g)=>sum+g.attributes.position.count,0)
+    geometry.addGroup(0,firstLeaf,0)
+    geometry.addGroup(firstLeaf,geometry.attributes.position.count-firstLeaf,1)
+  }
+  const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves] : material)
   mesh.position.set(id%7-3,0,Math.floor(id/7)-3)
   mesh.castShadow=mesh.receiveShadow=true
   mesh.userData.id=id
@@ -146,7 +152,40 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   highlight.visible=false
   scene.add(highlight)
   const tiles:T.Mesh[]=[]
-  let fruits:NodeListOf<HTMLButtonElement> | undefined
+  const fruitMeshes=new Map<HTMLButtonElement,T.Mesh<typeof sphere,T.MeshStandardMaterial>>()
+  function syncFruits(){
+    const buttons=canvas.parentElement!.querySelectorAll<HTMLButtonElement>('.fruit')
+    for(const [button,mesh] of fruitMeshes){
+      if(button.isConnected)continue
+      scene.remove(mesh)
+      mesh.material.dispose()
+      fruitMeshes.delete(button)
+    }
+    buttons.forEach(button=>{
+      let mesh=fruitMeshes.get(button)
+      if(!mesh){
+        mesh=new T.Mesh(sphere,new T.MeshStandardMaterial({roughness:.55,transparent:true,opacity:.94}))
+        // Draw after translucent leaves so even the far side stays readable.
+        mesh.renderOrder=2
+        fruitMeshes.set(button,mesh)
+        scene.add(mesh)
+      }
+      mesh.material.color.set(button.dataset.color!)
+      const canopy=button.parentElement!
+      const tree=tiles[Number(canopy.dataset.tree)]
+      if(!tree)return
+      // A stable spiral around the crown keeps existing fruit in place as new tasks arrive.
+      const index=Number(button.dataset.index)
+      const azimuth=Math.PI/4+index*Math.PI*(3-Math.sqrt(5))
+      const height=1.14+((index*3+2)%7)*.122
+      const distance=height<1.5 ? .73 : Math.sqrt(.66**2-(height-1.55)**2)
+      mesh.position.set(Math.sin(azimuth)*distance,height,Math.cos(azimuth)*distance).add(tree.position)
+      mesh.scale.setScalar(Math.min(.105,.35/Math.sqrt(Number(canopy.dataset.count))))
+    })
+    draw()
+  }
+  const fruitObserver=new MutationObserver(syncFruits)
+  fruitObserver.observe(canvas.parentElement!,{subtree:true,childList:true,attributeFilter:['data-color']})
   let previous:string[]=[]
   let angle=Math.PI/4,target=angle,frame=0
   function draw(){
@@ -162,19 +201,31 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     })
     camera.zoom=3.875/height
     camera.updateProjectionMatrix()
-    renderer.render(scene,camera)
-    // Keep each clickable apple on the camera-facing side of its canopy.
+    camera.updateMatrixWorld()
     const {clientWidth,clientHeight,offsetLeft,offsetTop} = canvas
     const unit = clientWidth * camera.zoom / (camera.right - camera.left)
-    fruits?.forEach(button=>{
-      const point = tiles[Number(button.dataset.tree)].position.clone()
-      point.y = 1.32
-      point.project(camera)
-      const x = offsetLeft + (1 + point.x) * clientWidth / 2
-      const y = offsetTop + (1 - point.y) * clientHeight / 2
-      button.style.transform = `translate3d(${x}px,${y}px,0)`
-      button.style.setProperty('--size',Math.max(28,unit*.65)+'px')
+    // Only the touch targets follow the camera projection.
+    fruitMeshes.forEach((mesh,button)=>{
+      const canopy=button.parentElement!
+      const tile=tiles[Number(canopy.dataset.tree)]
+      if(!tile)return
+      const center=tile.position.clone()
+      center.y=1.32
+      center.project(camera)
+      const point=mesh.position.clone().project(camera)
+      button.style.left=(point.x-center.x)*clientWidth/2+'px'
+      button.style.top=(center.y-point.y)*clientHeight/2+'px'
+      if(button.dataset.index==='0'){
+        const count=Number(canopy.dataset.count)
+        const radius=mesh.scale.x
+        const left=offsetLeft+(1+center.x)*clientWidth/2
+        const top=offsetTop+(1-center.y)*clientHeight/2
+        canopy.style.transform=`translate3d(${left}px,${top}px,0)`
+        canopy.style.setProperty('--size',Math.max(28,unit*.65)+'px')
+        canopy.style.setProperty('--hit',Math.max(2*radius*unit,Math.min(32,unit*.86/Math.sqrt(count)))+'px')
+      }
     })
+    renderer.render(scene,camera)
   }
   const observer=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight
@@ -245,19 +296,22 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
         tiles[id]=block(kind,id)
         scene.add(tiles[id])
       })
-      fruits=canvas.parentElement!.querySelectorAll<HTMLButtonElement>('button[data-tree]')
+      scene.updateMatrixWorld()
       renderer.shadowMap.needsUpdate=true
       previous=board
-      draw()
+      syncFruits()
     },
     dispose(){
       observer.disconnect()
+      fruitObserver.disconnect()
+      fruitMeshes.forEach(mesh=>mesh.material.dispose())
       cancelAnimationFrame(frame)
       canvas.onpointermove=canvas.onpointerleave=canvas.onclick=null
       tiles.forEach(tile=>tile.geometry.dispose())
       highlight.geometry.dispose()
       highlight.material.dispose()
       sun.shadow.dispose()
+      leaves.dispose()
       material.dispose()
       renderer.dispose()
     }
