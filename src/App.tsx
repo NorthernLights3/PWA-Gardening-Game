@@ -11,8 +11,6 @@ const icons = {
   Clear:<><path fill="#ce8546" d="M10 28L31 4L36 8L14 32Z"/><path fill="#bfced5" d="M4 36Q3 26 12 19L23 29Q15 38 4 36Z"/></>,
   Share:<g strokeWidth="3.5"><path d="M13 17.5L26 10.5M13 22.5L26 29.5"/><circle cx="8" cy="20" r="5.5"/><circle cx="31" cy="8" r="5.5"/><circle cx="31" cy="32" r="5.5"/></g>,
   Install:<path d="M20 4V25M11 16L20 25L29 16M5 27V35H35V27"/>,
-  Undo:<path d="M5 18L15 8M5 18L15 28M6 18H24Q35 18 34 31"/>,
-  Help:<path d="M12 14C12 2 34 5 27 17Q20 21 20 24M20 32V31"/>,
   Rotate:<path d="M28 11C47 20 25 36 8 25M9 15L6 25L16 30M16 10L17 10M8 13L9 13"/>,
 }
 function Icon({name}:{name:keyof typeof icons}){
@@ -119,8 +117,7 @@ function AppActions({tell}:{tell:(message:string)=>void}){
 
 export default function App(){
   const [previousBoard]=useState(()=>readBoard('garden-board'))
-  const [history,setHistory]=useState(()=>[readBoard(boardKey) ?? createBoard()])
-  const board=history[history.length-1]
+  const [board,setBoard]=useState(()=>readBoard(boardKey) ?? createBoard())
   const [tool,setTool]=useState<Tool>('New')
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
@@ -147,7 +144,7 @@ export default function App(){
       next='0'
       tell('Seed planted! Use Water to grow it.')
     }else next=tool.toLowerCase()
-    if(next!==kind)setHistory([...history.slice(-49),board.with(id,next)])
+    if(next!==kind)setBoard(board.with(id,next))
   })
   useEffect(()=>{
     const instance=garden(canvas.current!,id=>act(id))
@@ -161,9 +158,11 @@ export default function App(){
   return <main>
     <div className="sky">{Array.from({length:6},(_,i)=><i key={i}/>)}</div>
     <header>
-      <h1><Icon name="New"/>Task Garden</h1>
-      <button aria-label="Undo" title="Undo" disabled={history.length===1} onClick={()=>{setHistory(history.slice(0,-1));setNotice('')}}><Icon name="Undo"/></button>
-      <button aria-label="Help" onClick={()=>dialog.current?.showModal()}><Icon name="Help"/></button>
+      <h1>
+        <button type="button" title="Help" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
+          <Icon name="New"/>Task Garden
+        </button>
+      </h1>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
@@ -179,9 +178,9 @@ export default function App(){
       <p>Tap an apple to edit its task, priority and color.</p>
       <p>Pick a tool, then tap a grass block. Choose New to plant a seed, then water it four times to grow a sunflower.</p>
       <p>Add trees, paths and ponds, or use Clear to turn a block back into grass. Rotate the garden to reach hidden blocks.</p>
-      <p>Your garden saves on this device. Undo steps back through this session’s changes.</p>
+      <p>Your garden saves on this device.</p>
       {previousBoard && <p><button onClick={()=>{
-        setHistory([...history.slice(-49),previousBoard])
+        setBoard(previousBoard)
         dialog.current?.close()
       }}>Restore previous garden</button></p>}
       <button onClick={()=>dialog.current?.close()}>Got it</button>
