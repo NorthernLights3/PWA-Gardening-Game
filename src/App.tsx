@@ -1,7 +1,9 @@
 import { taskKey, type Task, type GardenSave } from './database'
 import { useLayoutEffect, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { FruitTask, TaskDialog } from './FruitTask'
+import { Apple, FruitTask, TaskDialog } from './FruitTask'
 import { plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
+
+const fruitLimit=5
 
 const icons = {
   New:<><path fill="#65bd49" d="M20 34V21Q5 23 4 8Q20 7 20 21Q20 4 36 5Q36 21 20 21"/><path fill="#c88047" d="M5 35Q8 27 16 28Q22 22 28 29Q34 29 36 35Z"/></>,
@@ -180,9 +182,10 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
   },[initial,save,savedBoard,slots,tasks,retry])
   const [now,setNow]=useState(Date.now)
   // Store planting times, deriving size only when a growth boundary is reached.
-  const board=useMemo(()=>savedBoard.map(kind=>
-    plantGrowth(kind,now).tile
-  ),[savedBoard,now])
+  const board=useMemo(()=>savedBoard.map((kind,id)=>{
+    const tile=plantGrowth(kind,now).tile
+    return isTree(tile) && slots[id]?.length>=fruitLimit ? 'pink' : tile
+  }),[savedBoard,now,slots])
   useEffect(()=>{
     const next=Math.min(...savedBoard.map(kind=>plantGrowth(kind,now).next))
     if(!Number.isFinite(next))return
@@ -204,6 +207,7 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
   const [cloudPeriod]=useState(()=>80+Math.random()*24)
   const taskCount=trees.reduce((sum,id)=>sum+(slots[id]?.length ?? 1),0)
   const target=trees.length===1 ? trees[0] : selected
+  const full=target!==null && slots[target]?.length>=fruitLimit
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
@@ -236,9 +240,11 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
   }
   const [newTaskTree,setNewTaskTree]=useState<number|null>(null)
   function addFruit(target:number,task:Task){
-    setTool(null)
     const current=slots[target] ?? [0]
-    const index=Math.max(0,...current)+1
+    if(current.length>=fruitLimit)return
+    setTool(null)
+    let index=0
+    while(current.includes(index))index++
     setSlots({...slots,[target]:[...current,index]})
     setTasks({...tasks,[taskKey(target,index)]:task})
     tell('Fruit added!')
@@ -335,9 +341,9 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
       <button aria-label="Rotate left" onClick={()=>game.current?.rotate(-1)}><Icon name="Rotate"/></button>
       <nav aria-label="Garden tools">
         {tools.map(name=>name==='New' ?
-          <button key={name} disabled={target===null} onClick={()=>setNewTaskTree(target)}
-            title={target!==null ? 'Add a fruit' : trees.length ? 'Select a tree first' : 'Plant a tree first'}>
-            <Icon name={name}/>{name}
+          <button key={name} disabled={target===null || full} onClick={()=>setNewTaskTree(target)}
+            title={full ? 'Tree full · Complete a task to add another fruit' : target!==null ? 'Add a fruit' : trees.length ? 'Select a tree first' : 'Plant a tree first'}>
+            <Apple color="#ed3038"/>{name}
           </button> :
           <button key={name} aria-pressed={tool===name} onClick={()=>{setTool(tool===name ? null : name);setNotice('')}}>
             <Icon name={name}/>{name}
@@ -356,7 +362,7 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
     </dialog>
     <dialog ref={dialog}>
       <h2>Grow your garden</h2>
-      <p>Tap New and save a task to add a fruit. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
+      <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
       <p>Tap the active tool to deselect it. With no tool selected, tap grass to plant a seed, then tap it four times to grow a sunflower.</p>
       <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants. Rotate the garden to reach hidden blocks.</p>
       <p>Your garden saves on this device.</p>

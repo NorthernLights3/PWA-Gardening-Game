@@ -8,7 +8,7 @@ const initialTask = {
   color: '#ed3038',
 }
 
-function Apple({color}:{color:string}){
+export function Apple({color}:{color:string}){
   return <svg viewBox="0 0 48 48" aria-hidden="true">
     <path d="M24 19Q25 10 19 5" fill="none" stroke="#68391f" strokeWidth="4" strokeLinecap="round"/>
     <path d="M24 14Q24 3 39 3Q37 15 24 14" fill="#b8ef47" stroke="#367030" strokeWidth="2"/>
