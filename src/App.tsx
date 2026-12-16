@@ -115,6 +115,28 @@ function AppActions({tell}:{tell:(message:string)=>void}){
   </>
 }
 
+function Weekday(){
+  const [day,setDay]=useState(()=>new Date())
+  useEffect(()=>{
+    let timer:number
+    function refresh(){
+      clearTimeout(timer)
+      const now=new Date()
+      setDay(now)
+      const midnight=new Date(now)
+      midnight.setHours(24,0,0,0)
+      timer=window.setTimeout(refresh,midnight.getTime()-now.getTime())
+    }
+    refresh()
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange',refresh)
+    }
+  },[])
+  return <span className="weekday">{day.toLocaleDateString('en',{weekday:'long'})}</span>
+}
+
 export default function App(){
   const [previousBoard]=useState(()=>readBoard('garden-board'))
   const [board,setBoard]=useState(()=>readBoard(boardKey) ?? createBoard())
@@ -156,13 +178,17 @@ export default function App(){
     localStorage.setItem(boardKey,JSON.stringify(board))
   },[board])
   return <main>
-    <div className="sky">{Array.from({length:6},(_,i)=><i key={i}/>)}</div>
+    <div className="sky" aria-hidden="true">
+      <div className="clouds far"><i/><i/><i/></div>
+      <div className="clouds near"><i/><i/><i/></div>
+    </div>
     <header>
       <h1>
         <button type="button" title="Help" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
           <Icon name="New"/>Task Garden
         </button>
       </h1>
+      <Weekday/>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
