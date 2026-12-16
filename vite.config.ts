@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icon-180.png'],
       manifest: {
-        name: 'Pocket Garden',
-        short_name: 'Garden',
+        name: 'Task Garden',
+        short_name: 'Task Garden',
         description: 'Build a 7 × 7 garden and grow sunflowers.',
         theme_color: '#194c3b',
         background_color: '#81d3fa',

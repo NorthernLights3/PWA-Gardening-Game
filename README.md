@@ -1,4 +1,4 @@
-# Pocket Garden
+# Task Garden
 
 A React, TypeScript and Vite progressive web app. Water a sunflower through five stages. Progress is stored in localStorage on the current device.
 
