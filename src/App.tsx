@@ -1,11 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { FruitTask } from './FruitTask'
-import { isTree, garden, createBoard, stages, tools, type Tool } from './garden'
+import { plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
 
 const icons = {
   New:<><path fill="#65bd49" d="M20 34V21Q5 23 4 8Q20 7 20 21Q20 4 36 5Q36 21 20 21"/><path fill="#c88047" d="M5 35Q8 27 16 28Q22 22 28 29Q34 29 36 35Z"/></>,
-  Water:<path fill="#57bcff" d="M20 3C16 11 7 18 7 25A13 13 0 0 0 33 25C33 18 24 11 20 3Z M13 25Q13 30 18 31" />,
-  Tree:<><path fill="#bb7440" d="M17 22H23L24 36H16Z"/><path fill="#79ce48" d="M20 25C6 32 0 18 9 13C9 0 30 0 30 13C40 18 33 32 20 25Z"/></>,
+  Grass:<path fill="#88d848" d="M7 34Q8 22 3 13Q12 16 16 25Q14 13 20 4Q25 13 24 25Q29 15 37 13Q32 22 33 34Z"/>,
   Path:<path fill="#edbb72" d="M14 5H26L28 11H12ZM11 15H29L32 22H8ZM7 26H33L37 35H3Z"/>,
   Pond:<><ellipse fill="#57d7eb" cx="20" cy="24" rx="17" ry="10"/><path fill="#8bd64c" d="M21 19L32 15C29 6 9 9 10 17Q11 25 31 21Z"/></>,
   Clear:<><path fill="#ce8546" d="M10 28L31 4L36 8L14 32Z"/><path fill="#bfced5" d="M4 36Q3 26 12 19L23 29Q15 38 4 36Z"/></>,
@@ -116,6 +115,32 @@ function AppActions({tell}:{tell:(message:string)=>void}){
   </>
 }
 
+function Cloud({far=false}:{far?:boolean}){
+  const [period]=useState(()=>far ? 185+Math.random()*110 : 100+Math.random()*55)
+  return <i style={{animationDuration:period+'s'}}/>
+}
+
+function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}){
+  const text={
+    tasks: count===1 ? 'fruit (task)' : 'fruits (tasks)',
+    trees: count===1 ? 'tree (group)' : 'trees (groups)',
+    flowers: count===1 ? 'flower' : 'flowers',
+  }[label]
+  // Vary local speed without letting the labels overtake each other.
+  const [motion]=useState(()=>({
+    animationDuration:(6+Math.random()*6)+'s',
+    animationDelay:(-Math.random()*24)+'s',
+  }))
+  return <div className={'count-cloud '+label} role="status" style={motion}>
+    {[0,1].map(copy=>
+      <div key={copy} className="cloud-copy" aria-hidden={copy===1}>
+        <i/>
+        <strong>{count} {text}</strong>
+      </div>
+    )}
+  </div>
+}
+
 function Weekday(){
   const [day,setDay]=useState(()=>new Date())
   useEffect(()=>{
@@ -142,13 +167,40 @@ function Weekday(){
 
 export default function App(){
   const [previousBoard]=useState(()=>readBoard('garden-board'))
-  const [board,setBoard]=useState(()=>readBoard(boardKey) ?? createBoard())
+  const [savedBoard,setBoard]=useState(()=>readBoard(boardKey) ?? createBoard())
+  const [now,setNow]=useState(Date.now)
+  // Store planting times, deriving size only when a growth boundary is reached.
+  const board=useMemo(()=>savedBoard.map(kind=>
+    plantGrowth(kind,now).tile
+  ),[savedBoard,now])
+  useEffect(()=>{
+    localStorage.setItem(boardKey,JSON.stringify(savedBoard))
+    const next=Math.min(...savedBoard.map(kind=>plantGrowth(kind,now).next))
+    if(!Number.isFinite(next))return
+    const refresh=()=>setNow(Date.now())
+    const timer=window.setTimeout(refresh,Math.max(0,next-Date.now()))
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange',refresh)
+    }
+  },[savedBoard,now])
   const [tool,setTool]=useState<Exclude<Tool,'New'> | null>(null)
   const [selected,setSelected]=useState<number | null>(null)
-  const [counts,setCounts]=useState<Record<number,number>>(()=>
-    JSON.parse(localStorage.getItem('fruit-counts') ?? '{}')
-  )
+  const [slots,setSlots]=useState<Record<number,number[]>>(()=>{
+    const saved=localStorage.getItem('fruit-slots')
+    if(saved)return JSON.parse(saved)
+    const counts:Record<string,number>=JSON.parse(localStorage.getItem('fruit-counts') ?? '{}')
+    return Object.fromEntries(Object.entries(counts).map(([id,length])=>
+      [id,Array.from({length},(_,i)=>i)]))
+  })
   const trees=board.flatMap((kind,id)=>isTree(kind) ? [id] : [])
+  const flowerCount=board.reduce((total,kind)=>{
+    if(kind==='flowers')return total+3
+    return kind.startsWith('flower:') || kind==='4' ? total+1 : total
+  },0)
+  const [cloudPeriod]=useState(()=>80+Math.random()*24)
+  const taskCount=trees.reduce((sum,id)=>sum+(slots[id]?.length ?? 1),0)
   const target=trees.length===1 ? trees[0] : selected
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
@@ -166,7 +218,8 @@ export default function App(){
     for(const key of Object.keys(localStorage)){
       if(/^fruit-task-\d+(-\d+)?$/.test(key))localStorage.removeItem(key)
     }
-    setCounts({})
+    setSlots({})
+    game.current?.cancelGrowth()
     setSelected(null)
     setTool(null)
     setNotice('')
@@ -174,6 +227,7 @@ export default function App(){
     setGeneration(value=>value+1)
     setBoard(createBoard())
     resetDialog.current?.close()
+    dialog.current?.close()
   }
   function selectTree(id:number){
     setSelected(id)
@@ -183,49 +237,73 @@ export default function App(){
   function addFruit(){
     if(target===null)return
     setTool(null)
-    setCounts(current=>({...current,[target]:(current[target] ?? 1)+1}))
+    const current=slots[target] ?? [0]
+    const index=Math.max(0,...current)+1
+    setSlots({...slots,[target]:[...current,index]})
     tell('Fruit added! Tap it to edit the task.')
   }
   useEffect(()=>{
-    localStorage.setItem('fruit-counts',JSON.stringify(counts))
-  },[counts])
+    localStorage.setItem('fruit-slots',JSON.stringify(slots))
+  },[slots])
+  function completeFruit(id:number,index:number,button:HTMLButtonElement){
+    const landing=game.current?.dropFruit(button)
+    if(landing==null)return false
+    setSlots({...slots,[id]:(slots[id] ?? [0]).filter(slot=>slot!==index)})
+    setBoard(savedBoard.with(landing,plantFlower(board[landing])))
+    setNotice('')
+    return true
+  }
   const act=useEffectEvent((id:number)=>{
     const kind=board[id]
     if(isTree(kind) && tool!=='Clear'){
       selectTree(id)
       return
     }
+    if((kind.startsWith('sapling:') || kind.startsWith('flower:')) && tool!=='Clear'){
+      const name=kind.startsWith('flower:') ? kind.split(':')[1] : 'Sapling'
+      const next=plantGrowth(savedBoard[id],Date.now()).next
+      if(next===Infinity)return tell(name+' · Fully grown')
+      const minutes=Math.max(1,Math.ceil((next-Date.now())/60000))
+      return tell(name+' · Next growth in '+minutes+' min')
+    }
     let next:string
-    if(tool==='Water'){
-      if(!stages[Number(kind)])return tell('Water a planted seed or sprout')
+    if(tool===null && stages[Number(kind)]){
       if(kind==='4')return tell('Already in bloom!')
       next=String(Number(kind)+1)
       tell(stages[Number(next)]+' · '+(Number(next)+1)+' of 5')
-    }else if(tool==='Clear')next='grass'
+    }else if(tool==='Clear')next=kind.startsWith('flower:Lotus:')?'pond':'grass'
+    else if(tool==='Grass' && (kind==='path'||kind==='pond'))next='grass'
     else if(kind!=='grass')return tell('Clear this block first')
-    else if(tool==='Tree')next=['tree','apple','pink'][Math.floor(Math.random()*3)]
+    else if(tool===null && trees.length===0)next='tree'
     else if(tool===null){
       next='0'
-      tell('Seed planted! Use Water to grow it.')
+      tell('Seed planted! Tap it to water it.')
     }else next=tool.toLowerCase()
     if(next!==kind){
       if(isTree(kind) || isTree(next))setSelected(null)
-      setBoard(board.with(id,next))
+      setBoard(savedBoard.with(id,next))
     }
   })
   useEffect(()=>{
-    const instance=garden(canvas.current!,id=>act(id))
+    const instance=garden(canvas.current!,id=>id===null ? setSelected(null) : act(id))
     game.current=instance
     return ()=>{instance.dispose();clearTimeout(timer.current)}
   },[])
   useEffect(()=>{
     game.current?.update(board)
-    localStorage.setItem(boardKey,JSON.stringify(board))
   },[board])
-  return <main>
-    <div className="sky" aria-hidden="true">
-      <div className="clouds far"><i/><i/><i/></div>
-      <div className="clouds near"><i/><i/><i/></div>
+  useEffect(()=>{game.current?.select(selected)},[selected,board])
+  return <main onClick={event=>{if(event.target===event.currentTarget)setSelected(null)}}>
+    <div className="sky">
+      <div className="clouds far"><Cloud far/><Cloud far/><Cloud far/></div>
+      <div className="clouds near">
+        <Cloud/><Cloud/>
+        <div className="counter-wind" style={{animationDuration:cloudPeriod+"s"}}>
+          <CountCloud count={taskCount} label="tasks"/>
+          <CountCloud count={trees.length} label="trees"/>
+          {flowerCount>0 && <CountCloud count={flowerCount} label="flowers"/>}
+        </div>
+      </div>
     </div>
     <header>
       <h1>
@@ -234,18 +312,14 @@ export default function App(){
         </button>
       </h1>
       <Weekday/>
-      <button className="action reset" aria-label="Reset" title="Reset garden" aria-haspopup="dialog"
-        onClick={()=>resetDialog.current?.showModal()}>
-        <Icon name="Reset"/><span>Reset</span>
-      </button>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
     {trees.map(id=>{
-      const count=counts[id] ?? 1
-      return <div key={generation+"-"+id} data-tree={id} data-count={count} className={selected===id ? 'canopy selected' : 'canopy'}>
-        {Array.from({length:count},(_,index)=>
-          <FruitTask key={index} id={id} index={index} onSelect={()=>selectTree(id)}/>
+      const fruit=slots[id] ?? [0]
+      return <div key={generation+"-"+id} data-tree={id} data-count={fruit.length} className="canopy">
+        {fruit.map(index=>
+          <FruitTask key={index} id={id} index={index} onComplete={button=>completeFruit(id,index,button)} onSelect={()=>selectTree(id)}/>
         )}
       </div>
     })}
@@ -275,16 +349,21 @@ export default function App(){
     </dialog>
     <dialog ref={dialog}>
       <h2>Grow your garden</h2>
-      <p>Tap New to add a fruit. If you have several trees, tap a tree first. Tap an apple to edit its task, priority and color.</p>
-      <p>Tap the active tool to deselect it. With no tool selected, tap grass to plant a seed, then water it four times to grow a sunflower.</p>
-      <p>Add trees, paths and ponds, or use Clear to turn a block back into grass. Rotate the garden to reach hidden blocks.</p>
+      <p>Tap New to add a fruit. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
+      <p>Tap the active tool to deselect it. With no tool selected, tap grass to plant a seed, then tap it four times to grow a sunflower.</p>
+      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants. Rotate the garden to reach hidden blocks.</p>
       <p>Your garden saves on this device.</p>
       {previousBoard && <p><button onClick={()=>{
         setSelected(null)
         setBoard(previousBoard)
         dialog.current?.close()
-      }}>Restore previous garden</button></p>}
-      <button onClick={()=>dialog.current?.close()}>Got it</button>
+      }}>Sample Garden</button></p>}
+      <div className="reset-actions">
+        <button className="reset" aria-haspopup="dialog" onClick={()=>resetDialog.current?.showModal()}>
+          <Icon name="Reset"/>Reset
+        </button>
+        <button onClick={()=>dialog.current?.close()}>Got it</button>
+      </div>
     </dialog>
   </main>
 }

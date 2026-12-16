@@ -17,7 +17,12 @@ function Apple({color}:{color:string}){
   </svg>
 }
 
-export function FruitTask({id,index,onSelect}:{id:number,index:number,onSelect:()=>void}){
+export function FruitTask({id,index,onSelect,onComplete}:{
+  id:number
+  index:number
+  onSelect:()=>void
+  onComplete:(button:HTMLButtonElement)=>boolean
+}){
   const key = 'fruit-task-' + id + (index ? '-'+index : '')
   const [task,setTask] = useState<typeof initialTask>(() => {
     const saved = localStorage.getItem(key)
@@ -25,10 +30,13 @@ export function FruitTask({id,index,onSelect}:{id:number,index:number,onSelect:(
     return index ? {...initialTask,title:'New task '+(index+1),body:''} : initialTask
   })
   const [draft,setDraft] = useState(task)
+  const fruit = useRef<HTMLButtonElement>(null)
+  const [blocked,setBlocked] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   return <>
-    <button className="fruit" data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
+    <button ref={fruit} className="fruit" data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
       title={task.title} onClick={()=>{
+        setBlocked(false)
         onSelect()
         setDraft(task)
         dialog.current?.showModal()
@@ -68,6 +76,15 @@ export function FruitTask({id,index,onSelect}:{id:number,index:number,onSelect:(
           <button type="button" onClick={()=>dialog.current?.close()}>Cancel</button>
           <button type="submit">Save task</button>
         </div>
+        {blocked && <small role="alert">Clear a tile 1–2 tiles from the tree, then complete this task.</small>}
+        <button type="button" className="complete" onClick={()=>{
+          if(!onComplete(fruit.current!)){
+            setBlocked(true)
+            return
+          }
+          localStorage.removeItem(key)
+          dialog.current?.close()
+        }}>Complete</button>
       </form>
     </dialog>
   </>

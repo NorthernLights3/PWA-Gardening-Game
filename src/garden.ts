@@ -2,11 +2,33 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const tools = ['New','Tree','Water','Path','Pond','Clear'] as const
+export const tools = ['New','Grass','Path','Pond','Clear'] as const
 export type Tool = typeof tools[number]
 export const stages = ['Seed','Sprout','Seedling','Bud','Sunflower']
 export function isTree(kind:string){
   return ['tree','apple','pink'].includes(kind)
+}
+
+const landFlowers=['Sunflower','Tulip','Daffodil','Rose','Daisy','Bluebonnet','Lily']
+export function plantFlower(tile:string){
+  const species=tile==='pond' ? 'Lotus' : landFlowers[Math.floor(Math.random()*landFlowers.length)]
+  return 'flower:'+Date.now()+':'+species
+}
+
+// Existing saplings finish their original growth cycle.
+const growthSteps=8
+export function plantGrowth(kind:string,now:number){
+  const [type,time,species]=kind.split(':')
+  if(type!=='sapling' && type!=='flower')return {tile:kind,next:Infinity}
+  const tree=type==='sapling'
+  const interval=(tree?3:1)*3600000
+  const steps=tree?growthSteps:4
+  const planted=Number(time)
+  const step=Math.min(steps,Math.max(0,Math.floor((now-planted)/interval)))
+  return {
+    tile:tree ? (step===steps?'tree':'sapling:'+step) : 'flower:'+species+':'+step,
+    next:step===steps ? Infinity : planted+(step+1)*interval,
+  }
 }
 
 export function createBoard(){
@@ -74,7 +96,9 @@ function block(kind:string,id:number) {
   function ball(c:string,x:number,y:number,z:number,w:number,h=w,d=w,a=0){
     return shape(sphere,c,x,y,z,w,h,d,a)
   }
-  const wet=kind==='pond'
+  const bloom=kind.startsWith('flower:')
+  const species=bloom ? kind.split(':')[1] : ''
+  const wet=kind==='pond'||species==='Lotus'
   box('#b97143',0,-.38,0,.995,.53,.995,.07)
   for(let i=0;i<3;i++){
     const x=((id*13+i*7)%17-8)*.048
@@ -86,27 +110,96 @@ function block(kind:string,id:number) {
   const surfaceEnd=parts.length
   if(wet){
     for(const s of [-1,1]) box('#b6ffff',s*.17,.009,s*.29,.24,.018,.05)
-    if(id%2){
+    if(!bloom && id%2){
       ball('#56ad54',-.08,.025,0,.26,.035,.21)
       for(let i=-1;i<=1;i++) ball('#ff90bf',i*.064,.105,0,.05,.1,.065,-i*.65)
     }
   }else if(kind==='path'){
     for(let i=0;i<4;i++) ball(i%2?'#edbc72':'#ffeba7',i*.2-.31,.004,Math.sin(id+i*4)*.32,.08,.012,.045)
     for(const j of [-1,0,1]) ball('#8ebd43',.26+j*.05,.072,-.34,.029,.098,.029,-j*.5)
-  }else if(kind!=='grass'){
+  }else if(kind!=='grass' && !bloom){
     for(const s of [-1,1]){
       const z=Math.sin(id+s)*.34
       for(let j=-1;j<=1;j++) ball(j?'#65b53d':'#cbed65',s*.27+j*.056,.075,z,.032,.084+(id%3)*.018,.032,-j*.45)
     }
   }
   const groundEnd=parts.length
-  if(isTree(kind)){
+  if(bloom){
+    const step=Number(kind.split(':')[2])
+    const h=wet?.15:species==='Sunflower'?.95:species==='Daisy'?.52:.7
+    if(wet){
+      ball('#408e48',0,.028,0,.41,.04,.35)
+      ball('#73c958',-.07,.052,0,.32,.027,.3)
+    }else{
+      ball('#995832',0,.01,0,.29,.055,.26)
+      ball('#35843d',0,h/2,0,.034,h/2,.034)
+      for(const side of [-1,1]){
+        ball(side>0?'#54bb41':'#339844',side*.12,h*.42,0,.08,.225,.078,-side*.84)
+      }
+    }
+    const head=parts.length
+    // Petals start at the flower center, then fan out around the stem.
+    function petals(n:number,c:string,r:number,w:number,length:number,tilt:number,y=0,phase=0){
+      for(let i=0;i<n;i++){
+        ball(c,r,y,0,w,length,w*.88,-tilt).rotateY(i*2*Math.PI/n+phase)
+      }
+    }
+    if(step<2){
+      ball('#80c23b',0,0,0,.096,.14,.096)
+    }else if(species==='Tulip'){
+      petals(5,'#f33260',.1,.108,.2,.14)
+      petals(3,'#ff8196',.045,.095,.18,.08,.035)
+    }else if(species==='Rose'){
+      petals(7,'#c3173b',.145,.11,.15,.9)
+      petals(5,'#f53450',.092,.087,.15,.46,.075,.4)
+      petals(3,'#ff7373',.038,.058,.11,.1,.13)
+    }else if(species==='Bluebonnet'){
+      for(let i=0;i<5;i++){
+        petals(5,i===4?'#fffef9':i===3?'#8ca8ff':'#4052df',.105-i*.017,.079-i*.008,.087,.7,i*.098,i*.6)
+      }
+    }else if(species==='Lotus'){
+      petals(9,'#ff74ad',.18,.08,.19,1.26)
+      petals(7,'#ffc2de',.11,.069,.165,.75,.04,.3)
+      ball('#ffbf29',0,.115,0,.088)
+    }else if(species==='Lily'){
+      petals(6,'#fff8ed',.155,.085,.217,1.02)
+      for(let i=0;i<5;i++){
+        ball('#f5b236',.057,.08,0,.012,.108,.012,-.3).rotateY(i*1.257)
+        ball('#bc531b',.087,.185,0,.024).rotateY(i*1.257)
+      }
+    }else if(species==='Daffodil'){
+      petals(6,'#fff255',.151,.09,.156,1.47)
+      petals(8,'#ff9f10',.085,.046,.107,.25,.086)
+      ball('#e87112',0,.077,0,.069)
+    }else if(species==='Daisy'){
+      petals(12,'#ffffff',.161,.051,.122,1.48)
+      ball('#ffba0d',0,.034,0,.099,.067,.099)
+    }else{
+      petals(14,'#ffbf05',.236,.072,.147,1.51)
+      ball('#79391e',0,.029,0,.187,.088,.187)
+    }
+    const opening=[.56,.8,.42,.73,1][step]
+    for(const petal of parts.slice(head)){
+      petal.scale(opening,opening,opening)
+      if(!wet && species!=='Bluebonnet')petal.rotateX(.42).rotateY(Math.PI/4)
+      petal.translate(0,h,0)
+    }
+    const size=.32+.17*step
+    for(const part of parts.slice(groundEnd))part.scale(size,size,size)
+  }
+  const sapling=kind.startsWith('sapling:')
+  if(isTree(kind) || sapling){
     const pink=kind==='pink'
     box('#97522e',0,.51,0,.27,1.02,.27)
     foliageStart=parts.length
     const palette=pink?['#ff84a6','#ffabc3','#ffbfd0']:kind==='apple'?['#439941','#65bf42','#91d442']:['#21945b','#39b461','#69cd62']
     for(let i=0;i<5;i++) shape(puff,palette[i%2],Math.cos(i*1.257)*.35,1.02+i*.034,Math.sin(i*1.257)*.35,.48,.51,.48)
     shape(puff,palette[2],0,1.55,0,.64,.63,.64)
+    if(sapling){
+      const step=Number(kind.split(':')[1])
+      const size=.22+.78*step/growthSteps
+      for(const part of parts.slice(groundEnd))part.scale(size,size,size)
+    }
   }
   if(kind==='fence'){
     const start=parts.length
@@ -162,22 +255,23 @@ function block(kind:string,id:number) {
       if(wet) strength=index<surfaceEnd+2 ? .17 : .075
       else if(index<groundEnd) strength=kind==='path' && index<surfaceEnd+4 ? 0 : h*.9
       else if(foliageStart) strength=treeSway*Math.min(1,h)
-      else if(kind==='flowers'||Number(kind)>0) strength=h*.24
+      else if(bloom||kind==='flowers'||Number(kind)>0) strength=h*.24
       if(strength) weighted.copy(localWave).multiplyScalar(strength).toArray(sway,vertex*4)
     }
   })
   geometry.setAttribute('sway',new T.BufferAttribute(sway,4))
+  const first=foliageStart || bloom ? parts.slice(0,groundEnd).reduce((n,g)=>n+g.attributes.position.count,0) : 0
   if(foliageStart){
     const firstLeaf=parts.slice(0,foliageStart).reduce((sum,g)=>sum+g.attributes.position.count,0)
-    geometry.addGroup(0,firstLeaf,0)
+    geometry.addGroup(0,first,0)
+    geometry.addGroup(first,firstLeaf-first,2)
     geometry.addGroup(firstLeaf,geometry.attributes.position.count-firstLeaf,1)
   }
-  const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves] : material)
+  const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves,material] : material)
   mesh.position.set(id%7-3,0,Math.floor(id/7)-3)
   mesh.castShadow=mesh.receiveShadow=true
   if(foliageStart){
     // Keep the ground fixed. The upper trunk and crown share the fruit transform.
-    const first=parts.slice(0,groundEnd).reduce((n,g)=>n+g.attributes.position.count,0)
     const positions=geometry.attributes.position
     const rest=positions.array.slice(first*3)
     const point=new T.Vector3()
@@ -199,13 +293,14 @@ function block(kind:string,id:number) {
       geometry.computeBoundingSphere()
     }
   }
+  if(bloom)mesh.userData.plantStart=first
   mesh.userData.wave=wave
   mesh.userData.id=id
   return mesh
 }
 
-export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
-  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
+export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,stencil:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
   renderer.shadowMap.enabled=true
   // Only edits change the geometry seen by the fixed sunlight.
@@ -224,6 +319,37 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   highlight.visible=false
   scene.add(highlight)
   const tiles:T.Mesh[]=[]
+  // Stencil the trunk and foliage as one silhouette, excluding the ground group.
+  const skip=new T.MeshBasicMaterial({visible:false})
+  const mask=new T.MeshBasicMaterial({
+    transparent:true,colorWrite:false,depthWrite:false,depthTest:false,
+    stencilWrite:true,stencilRef:1,stencilZPass:T.ReplaceStencilOp,
+  })
+  const gold=new T.MeshBasicMaterial({
+    color:0xffd447,transparent:true,depthWrite:false,depthTest:false,
+    stencilWrite:true,stencilRef:1,stencilFunc:T.NotEqualStencilFunc,
+  })
+  mask.onBeforeCompile=gold.onBeforeCompile=material.onBeforeCompile
+  let silhouette:T.Mesh | undefined
+  let border:T.InstancedMesh | undefined
+  function clearSelection(){
+    silhouette?.removeFromParent()
+    border?.removeFromParent()
+    border?.dispose()
+    silhouette=border=undefined
+  }
+  function select(id:number|null){
+    clearSelection()
+    const tree=id===null ? null : tiles[id]
+    if(tree?.userData.crown){
+      silhouette=new T.Mesh(tree.geometry,[skip,mask,mask])
+      border=new T.InstancedMesh(tree.geometry,[skip,gold,gold],12)
+      silhouette.renderOrder=3
+      border.renderOrder=4
+      tree.add(silhouette,border)
+    }
+    draw()
+  }
   const fruitMeshes=new Map<HTMLButtonElement,T.Mesh<typeof sphere,T.MeshStandardMaterial>>()
   function syncFruits(){
     const buttons=canvas.parentElement!.querySelectorAll<HTMLButtonElement>('.fruit')
@@ -238,7 +364,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       if(!mesh){
         mesh=new T.Mesh(sphere,new T.MeshStandardMaterial({roughness:.55,transparent:true,opacity:.94}))
         // Draw after translucent leaves so even the far side stays readable.
-        mesh.renderOrder=2
+        mesh.renderOrder=5
         fruitMeshes.set(button,mesh)
         scene.add(mesh)
       }
@@ -261,7 +387,68 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   fruitObserver.observe(canvas.parentElement!,{subtree:true,childList:true,attributeFilter:['data-color']})
   let previous:string[]=[]
   let angle=Math.PI/4,target=angle,frame=0
+  // Persist the sprout immediately, then reveal its geometry as the fruit lands.
+  const drops=new Map<number,{fruit:T.Mesh<typeof sphere,T.MeshStandardMaterial>,
+    start:T.Vector3,finish:T.Vector3,time:number,rest?:Float32Array}>()
+  function dropFruit(button:HTMLButtonElement){
+    const fruit=fruitMeshes.get(button)
+    if(!fruit)return
+    const tree=tiles[Number(button.parentElement!.dataset.tree)]
+    const candidates:number[]=[]
+    tiles.forEach((tile,id)=>{
+      if(!['grass','pond'].includes(previous[id])||drops.has(id))return
+      const distanceSquared=tile.position.distanceToSquared(tree.position)
+      if(distanceSquared>=1 && distanceSquared<=4)candidates.push(id)
+    })
+    if(!candidates.length)return
+    const landing=candidates[Math.floor(Math.random()*candidates.length)]
+    fruitMeshes.delete(button)
+    const finish=tiles[landing].position.clone()
+    finish.y=.08
+    drops.set(landing,{fruit,start:fruit.position.clone(),finish,time:performance.now()})
+    return landing
+  }
+  function finishDrop(id:number){
+    const drop=drops.get(id)
+    if(!drop)return
+    const tile=tiles[id]
+    if(drop.rest){
+      const pos=tile.geometry.attributes.position
+      pos.array.set(drop.rest,tile.userData.plantStart*3)
+      pos.needsUpdate=true
+    }
+    scene.remove(drop.fruit)
+    drop.fruit.material.dispose()
+    drops.delete(id)
+    renderer.shadowMap.needsUpdate=true
+  }
+  function cancelGrowth(){
+    for(const id of drops.keys())finishDrop(id)
+  }
+  function animateGrowth(){
+    const now=performance.now()
+    drops.forEach((drop,id)=>{
+      if(!previous[id].startsWith('flower:'))return
+      const age=now-drop.time
+      if(reduced.matches || age>=1750)return finishDrop(id)
+      const t=Math.min(1,age/850)
+      drop.fruit.position.lerpVectors(drop.start,drop.finish,t)
+      drop.fruit.position.y+=4.8*t*(1-t)
+      drop.fruit.visible=t<1
+      const tile=tiles[id]
+      const pos=tile.geometry.attributes.position
+      const first=tile.userData.plantStart
+      drop.rest ??= new Float32Array(pos.array.slice(first*3))
+      const growth=T.MathUtils.smoothstep(age,850,1750)
+      for(let i=first;i<pos.count;i++){
+        const j=(i-first)*3
+        pos.setXYZ(i,drop.rest[j]*Math.sqrt(growth),drop.rest[j+1]*growth,drop.rest[j+2]*Math.sqrt(growth))
+      }
+      pos.needsUpdate=true
+    })
+  }
   function draw(){
+    animateGrowth()
     camera.position.set(Math.sin(angle)*10,7.07,Math.cos(angle)*10)
     camera.lookAt(0,.25,0)
     // Leave headroom when a tall tree rotates into the far corner.
@@ -295,16 +482,26 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       const point=mesh.position.clone().project(camera)
       button.style.left=(point.x-center.x)*clientWidth/2+'px'
       button.style.top=(center.y-point.y)*clientHeight/2+'px'
-      if(button.dataset.index==='0'){
+      if(button===canopy.firstElementChild){
         const count=Number(canopy.dataset.count)
         const radius=mesh.scale.x
         const left=offsetLeft+(1+center.x)*clientWidth/2
         const top=offsetTop+(1-center.y)*clientHeight/2
         canopy.style.transform=`translate3d(${left}px,${top}px,0)`
-        canopy.style.setProperty('--size',Math.max(28,unit*.65)+'px')
         canopy.style.setProperty('--hit',Math.max(2*radius*unit,Math.min(32,unit*.86/Math.sqrt(count)))+'px')
       }
     })
+    if(border && unit>0){
+      // Offset copies in screen space to maintain a three-pixel outer edge.
+      const matrix=new T.Matrix4()
+      const offset=new T.Vector3()
+      for(let i=0;i<border.count;i++){
+        const a=i*2*Math.PI/border.count
+        offset.set(Math.cos(a),Math.sin(a),0).applyQuaternion(camera.quaternion).multiplyScalar(3/unit)
+        border.setMatrixAt(i,matrix.makeTranslation(offset))
+      }
+      border.instanceMatrix.needsUpdate=true
+    }
     renderer.render(scene,camera)
   }
   const observer=new ResizeObserver(()=>{
@@ -333,7 +530,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   canvas.onpointerleave=()=>hover()
   canvas.onclick=e=>{
     const tile=pick(e)
-    if(tile)act(tile.userData.id)
+    act(tile?.userData.id ?? null)
   }
   let lag=0, springSpeed=0, turnSpeed=0
   function bendTrees(){
@@ -408,6 +605,9 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     draw()
   }
   return {
+    select,
+    dropFruit,
+    cancelGrowth,
     rotate(dir:number){
       target+=dir*Math.PI/2
       cancelAnimationFrame(frame)
@@ -425,6 +625,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     update(board:string[]){
       board.forEach((kind,id)=>{
         if(previous[id]===kind)return
+        if(drops.get(id)?.rest)finishDrop(id)
         if(tiles[id]){
           scene.remove(tiles[id])
           tiles[id].geometry.dispose()
@@ -441,10 +642,15 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       reduced.removeEventListener('change',toggleBreeze)
       cancelAnimationFrame(breezeFrame)
       observer.disconnect()
+      cancelGrowth()
       fruitObserver.disconnect()
       fruitMeshes.forEach(mesh=>mesh.material.dispose())
       cancelAnimationFrame(frame)
       canvas.onpointermove=canvas.onpointerleave=canvas.onclick=null
+      clearSelection()
+      skip.dispose()
+      mask.dispose()
+      gold.dispose()
       tiles.forEach(tile=>tile.geometry.dispose())
       highlight.geometry.dispose()
       highlight.material.dispose()
