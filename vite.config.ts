@@ -11,9 +11,9 @@ export default defineConfig({
       manifest: {
         name: 'Pocket Garden',
         short_name: 'Garden',
-        description: 'Water a tiny garden and grow a sunflower.',
+        description: 'Build a 7 × 7 garden and grow sunflowers.',
         theme_color: '#194c3b',
-        background_color: '#faf6e8',
+        background_color: '#81d3fa',
         display: 'standalone',
         icons: [192, 512].map(size => ({
           src: 'icon-' + size + '.png',
