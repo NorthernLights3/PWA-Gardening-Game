@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 
 const initialTask = {
-  title: 'Water the garden',
-  body: 'Plant a seed and water it four times to grow a sunflower.',
+  title: 'Your first task',
+  body: 'Add more tasks. Grow your gartden by ompleting tasks. Be sure to keep your garden looking beautiful. Enjoy!',
   priority: 'Medium',
   color: '#ed3038',
 }

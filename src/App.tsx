@@ -9,6 +9,7 @@ const icons = {
   Path:<path fill="#edbb72" d="M14 5H26L28 11H12ZM11 15H29L32 22H8ZM7 26H33L37 35H3Z"/>,
   Pond:<><ellipse fill="#57d7eb" cx="20" cy="24" rx="17" ry="10"/><path fill="#8bd64c" d="M21 19L32 15C29 6 9 9 10 17Q11 25 31 21Z"/></>,
   Clear:<><path fill="#ce8546" d="M10 28L31 4L36 8L14 32Z"/><path fill="#bfced5" d="M4 36Q3 26 12 19L23 29Q15 38 4 36Z"/></>,
+  Reset:<path d="M6 6V17H17M6 17A14 14 0 1 1 8 28"/>,
   Share:<g strokeWidth="3.5"><path d="M13 17.5L26 10.5M13 22.5L26 29.5"/><circle cx="8" cy="20" r="5.5"/><circle cx="31" cy="8" r="5.5"/><circle cx="31" cy="32" r="5.5"/></g>,
   Install:<path d="M20 4V25M11 16L20 25L29 16M5 27V35H35V27"/>,
   Rotate:<path d="M28 11C47 20 25 36 8 25M9 15L6 25L16 30M16 10L17 10M8 13L9 13"/>,
@@ -134,7 +135,9 @@ function Weekday(){
       document.removeEventListener('visibilitychange',refresh)
     }
   },[])
-  return <span className="weekday">{day.toLocaleDateString('en',{weekday:'long'})}</span>
+  const weekday=day.toLocaleDateString('en',{weekday:'long'})
+  const date=day.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit'})
+  return <span className="weekday">{weekday} {date}</span>
 }
 
 export default function App(){
@@ -156,6 +159,21 @@ export default function App(){
     clearTimeout(timer.current)
     setNotice(message)
     timer.current=window.setTimeout(()=>setNotice(''),1800)
+  }
+  const resetDialog=useRef<HTMLDialogElement>(null)
+  const [generation,setGeneration]=useState(0)
+  function resetGarden(){
+    for(const key of Object.keys(localStorage)){
+      if(/^fruit-task-\d+(-\d+)?$/.test(key))localStorage.removeItem(key)
+    }
+    setCounts({})
+    setSelected(null)
+    setTool(null)
+    setNotice('')
+    // Remount tasks even if the new tree occupies a previously used tile.
+    setGeneration(value=>value+1)
+    setBoard(createBoard())
+    resetDialog.current?.close()
   }
   function selectTree(id:number){
     setSelected(id)
@@ -211,17 +229,21 @@ export default function App(){
     </div>
     <header>
       <h1>
-        <button type="button" title="Help" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
-          <Icon name="New"/>Task Garden
+        <button type="button" title="Help" aria-label="Task Garden help" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
+          <Icon name="New"/><span>Task Garden</span>
         </button>
       </h1>
       <Weekday/>
+      <button className="action reset" aria-label="Reset" title="Reset garden" aria-haspopup="dialog"
+        onClick={()=>resetDialog.current?.showModal()}>
+        <Icon name="Reset"/><span>Reset</span>
+      </button>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
     {trees.map(id=>{
       const count=counts[id] ?? 1
-      return <div key={id} data-tree={id} data-count={count} className={selected===id ? 'canopy selected' : 'canopy'}>
+      return <div key={generation+"-"+id} data-tree={id} data-count={count} className={selected===id ? 'canopy selected' : 'canopy'}>
         {Array.from({length:count},(_,index)=>
           <FruitTask key={index} id={id} index={index} onSelect={()=>selectTree(id)}/>
         )}
@@ -243,6 +265,14 @@ export default function App(){
       </nav>
       <button aria-label="Rotate right" onClick={()=>game.current?.rotate(1)}><Icon name="Rotate"/></button>
     </footer>
+    <dialog ref={resetDialog} aria-labelledby="reset-title" aria-describedby="reset-description">
+      <h2 id="reset-title">Reset and regenerate your garden?</h2>
+      <p id="reset-description">This will erase your current garden and all saved fruit tasks on this device. You’ll start with one tree and one fruit.</p>
+      <div className="reset-actions">
+        <button onClick={()=>resetDialog.current?.close()}>Cancel</button>
+        <button onClick={resetGarden}>Reset garden</button>
+      </div>
+    </dialog>
     <dialog ref={dialog}>
       <h2>Grow your garden</h2>
       <p>Tap New to add a fruit. If you have several trees, tap a tree first. Tap an apple to edit its task, priority and color.</p>
