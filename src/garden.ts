@@ -29,6 +29,28 @@ const sphere = new T.SphereGeometry(1,10,8).toNonIndexed()
 const leaves = new T.MeshStandardMaterial({
   vertexColors:true,transparent:true,opacity:.8,depthWrite:false,roughness:1,
 })
+// Two waves travel across the board. The same coefficients move fruit and foliage.
+const wind=new T.Vector4()
+const treeSway=.135
+for(const surface of [material,leaves]){
+  surface.onBeforeCompile=shader=>{
+    shader.uniforms.wind={value:wind}
+    shader.vertexShader='uniform vec4 wind; attribute vec4 sway;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       float bend = dot(wind, sway);
+       transformed.x += bend;
+       transformed.z += bend * 0.38;`
+    )
+  }
+}
+
+function waveAt(x:number,z:number){
+  const phase=x*.91+z*.64
+  return new T.Vector4(.72*Math.cos(phase),-.72*Math.sin(phase),
+    .28*Math.cos(phase*1.8),-.28*Math.sin(phase*1.8))
+}
+
 const puff = new T.DodecahedronGeometry(1,1)
 const boxes = new Map<string,T.BufferGeometry>()
 
@@ -61,20 +83,23 @@ function block(kind:string,id:number) {
     box('#995437',.49,y,x,.025,.065,.105,.012)
   }
   box(wet?'#39c6ec':kind==='path'?'#ffda8a':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
+  const surfaceEnd=parts.length
   if(wet){
-    for(const s of [-1,1]) box('#b6ffff',s*.23,.007,s*.29,.23,.014,.036)
+    for(const s of [-1,1]) box('#b6ffff',s*.17,.009,s*.29,.24,.018,.05)
     if(id%2){
       ball('#56ad54',-.08,.025,0,.26,.035,.21)
       for(let i=-1;i<=1;i++) ball('#ff90bf',i*.064,.105,0,.05,.1,.065,-i*.65)
     }
   }else if(kind==='path'){
     for(let i=0;i<4;i++) ball(i%2?'#edbc72':'#ffeba7',i*.2-.31,.004,Math.sin(id+i*4)*.32,.08,.012,.045)
-  }else{
+    for(const j of [-1,0,1]) ball('#8ebd43',.26+j*.05,.072,-.34,.029,.098,.029,-j*.5)
+  }else if(kind!=='grass'){
     for(const s of [-1,1]){
       const z=Math.sin(id+s)*.34
-      for(let j=-1;j<=1;j++) ball(j?'#65b53d':'#cbed65',s*.31+j*.05,.045,z,.025,.05+(id%3)*.018,.025,-j*.45)
+      for(let j=-1;j<=1;j++) ball(j?'#65b53d':'#cbed65',s*.27+j*.056,.075,z,.032,.084+(id%3)*.018,.032,-j*.45)
     }
   }
+  const groundEnd=parts.length
   if(isTree(kind)){
     const pink=kind==='pink'
     box('#97522e',0,.51,0,.27,1.02,.27)
@@ -119,7 +144,29 @@ function block(kind:string,id:number) {
     if(kind==='0') ball('#ffdb92',0,.12,0,.08,.095,.08)
     else flower(0,0,.13+Number(kind)*.19,'#ffbe00',Number(kind))
   }
+  const wave=waveAt(id%7-3,Math.floor(id/7)-3)
   const geometry=mergeGeometries(parts)
+  const sway=new Float32Array(geometry.attributes.position.count*4)
+  const weighted=new T.Vector4()
+  let vertex=0
+  if(kind!=='grass') parts.forEach((part,index)=>{
+    const pos=part.attributes.position
+    // Offset ground details so the wave reaches each tuft and ripple in turn.
+    const localWave=index>=surfaceEnd && index<groundEnd && (!wet || index<surfaceEnd+2)
+      ? waveAt(id%7-3+pos.getX(0),Math.floor(id/7)-3+pos.getZ(0))
+      : wave
+    for(let i=0;i<pos.count;i++,vertex++){
+      if(index<surfaceEnd)continue
+      const h=Math.max(0,pos.getY(i))
+      let strength=0
+      if(wet) strength=index<surfaceEnd+2 ? .17 : .075
+      else if(index<groundEnd) strength=kind==='path' && index<surfaceEnd+4 ? 0 : h*.9
+      else if(foliageStart) strength=treeSway*Math.min(1,h)
+      else if(kind==='flowers'||Number(kind)>0) strength=h*.24
+      if(strength) weighted.copy(localWave).multiplyScalar(strength).toArray(sway,vertex*4)
+    }
+  })
+  geometry.setAttribute('sway',new T.BufferAttribute(sway,4))
   if(foliageStart){
     const firstLeaf=parts.slice(0,foliageStart).reduce((sum,g)=>sum+g.attributes.position.count,0)
     geometry.addGroup(0,firstLeaf,0)
@@ -128,6 +175,7 @@ function block(kind:string,id:number) {
   const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves] : material)
   mesh.position.set(id%7-3,0,Math.floor(id/7)-3)
   mesh.castShadow=mesh.receiveShadow=true
+  mesh.userData.wave=wave
   mesh.userData.id=id
   return mesh
 }
@@ -180,6 +228,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       const height=1.14+((index*3+2)%7)*.122
       const distance=height<1.5 ? .73 : Math.sqrt(.66**2-(height-1.55)**2)
       mesh.position.set(Math.sin(azimuth)*distance,height,Math.cos(azimuth)*distance).add(tree.position)
+      mesh.userData.anchor=mesh.position.clone()
       mesh.scale.setScalar(Math.min(.105,.35/Math.sqrt(Number(canopy.dataset.count))))
     })
     draw()
@@ -210,7 +259,11 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       const tile=tiles[Number(canopy.dataset.tree)]
       if(!tile)return
       const center=tile.position.clone()
-      center.y=1.32
+      const bend=tile.userData.wave.dot(wind)*treeSway
+      center.set(tile.position.x+bend,1.32,tile.position.z+bend*.38)
+      mesh.position.copy(mesh.userData.anchor)
+      mesh.position.x+=bend
+      mesh.position.z+=bend*.38
       center.project(camera)
       const point=mesh.position.clone().project(camera)
       button.style.left=(point.x-center.x)*clientWidth/2+'px'
@@ -255,6 +308,25 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     const tile=pick(e)
     if(tile)act(tile.userData.id)
   }
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+  let breezeFrame=0, lastBreeze=0
+  function breeze(time:number){
+    breezeFrame=requestAnimationFrame(breeze)
+    if(time-lastBreeze<32)return
+    lastBreeze=time
+    const t=time*.001
+    wind.set(Math.sin(t*2.15),Math.cos(t*2.15),Math.sin(t*3.7),Math.cos(t*3.7))
+    if(!frame)draw()
+  }
+  function toggleBreeze(){
+    cancelAnimationFrame(breezeFrame)
+    if(reduced.matches){
+      wind.set(0,0,0,0)
+      draw()
+    }else breezeFrame=requestAnimationFrame(breeze)
+  }
+  reduced.addEventListener('change',toggleBreeze)
+  toggleBreeze()
   let startAngle=angle, elapsed=0, lastTime=0
   function animate(time:number){
     // Limit skipped frames so a slow render cannot jump across the turn.
@@ -275,7 +347,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     rotate(dir:number){
       target+=dir*Math.PI/2
       cancelAnimationFrame(frame)
-      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(reduced.matches){
         frame=0
         angle=target
         draw()
@@ -302,6 +374,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       syncFruits()
     },
     dispose(){
+      reduced.removeEventListener('change',toggleBreeze)
+      cancelAnimationFrame(breezeFrame)
       observer.disconnect()
       fruitObserver.disconnect()
       fruitMeshes.forEach(mesh=>mesh.material.dispose())
