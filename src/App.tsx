@@ -1,11 +1,31 @@
+import { createSampleGarden } from './sampleGarden'
 import { taskKey, type Task, type GardenSave } from './database'
 import { useLayoutEffect, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Apple, FruitTask, TaskDialog } from './FruitTask'
 import { plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
 
 const fruitLimit=5
+const dailyFlowerLimit=3
+
+function flowersLeft(record:GardenSave['manualFlowers'],day:string){
+  return dailyFlowerLimit-(record?.day===day ? record.count : 0)
+}
 
 const icons = {
+  Tree:<g strokeWidth={2.3}>
+    <path fill="#bd7540" d="M17 20H23L25 37H15Z"/>
+    <path fill="#80d94d" d="M11 27C1 27 0 13 10 12C11 0 29 0 30 12C40 13 39 27 29 27Q20 32 11 27Z"/>
+  </g>,
+  Decorations:<g strokeWidth={2.3}>
+    <path stroke="#44832e" strokeWidth="3.5" d="M19 24V38"/>
+    <path fill="#88d848" d="M19 36Q21 26 34 27Q31 38 19 36Z"/>
+    <g fill="#ffce32" strokeWidth="1.7">
+      {Array.from({length:10},(_,i)=>
+        <ellipse key={i} cx="19" cy="7.5" rx="3.7" ry="6" transform={`rotate(${i*36} 19 15)`}/>
+      )}
+    </g>
+    <circle cx="19" cy="15" r="6.5" fill="#93502a"/>
+  </g>,
   New:<><path fill="#65bd49" d="M20 34V21Q5 23 4 8Q20 7 20 21Q20 4 36 5Q36 21 20 21"/><path fill="#c88047" d="M5 35Q8 27 16 28Q22 22 28 29Q34 29 36 35Z"/></>,
   Grass:<path fill="#88d848" d="M7 34Q8 22 3 13Q12 16 16 25Q14 13 20 4Q25 13 24 25Q29 15 37 13Q32 22 33 34Z"/>,
   Path:<path fill="#edbb72" d="M14 5H26L28 11H12ZM11 15H29L32 22H8ZM7 26H33L37 35H3Z"/>,
@@ -14,7 +34,7 @@ const icons = {
   Reset:<path d="M6 6V17H17M6 17A14 14 0 1 1 8 28"/>,
   Share:<g strokeWidth="3.5"><path d="M13 17.5L26 10.5M13 22.5L26 29.5"/><circle cx="8" cy="20" r="5.5"/><circle cx="31" cy="8" r="5.5"/><circle cx="31" cy="32" r="5.5"/></g>,
   Install:<path d="M20 4V25M11 16L20 25L29 16M5 27V35H35V27"/>,
-  Rotate:<path d="M28 11C47 20 25 36 8 25M9 15L6 25L16 30M16 10L17 10M8 13L9 13"/>,
+  Rotate:<path d="M8 27A14 14 0 1 0 7 15M6 5V16H17"/>,
 }
 function Icon({name}:{name:keyof typeof icons}){
   return <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={tools.includes(name as Tool)?2.3:4} strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>
@@ -130,8 +150,7 @@ function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}
   </div>
 }
 
-function Weekday({onChange}:{onChange:(ground:boolean)=>void}){
-  const [ground,setGround]=useState(false)
+function useLocalDay(){
   const [day,setDay]=useState(()=>new Date())
   useEffect(()=>{
     let timer:number
@@ -150,6 +169,11 @@ function Weekday({onChange}:{onChange:(ground:boolean)=>void}){
       document.removeEventListener('visibilitychange',refresh)
     }
   },[])
+  return day
+}
+
+function Weekday({day,onChange}:{day:Date,onChange:(ground:boolean)=>void}){
+  const [ground,setGround]=useState(false)
   const weekday=day.toLocaleDateString('en',{weekday:'long'})
   const date=day.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit'})
   return <div className="weekday">
@@ -162,16 +186,38 @@ function Weekday({onChange}:{onChange:(ground:boolean)=>void}){
 }
 
 export default function App({initial,save}:{initial:GardenSave,save:(data:GardenSave)=>Promise<void>}){
-  const {previousBoard}=initial
+  const [personal,setPersonal]=useState(initial)
+  const [sample,setSample]=useState<GardenSave|null>(null)
+  if(sample)return <GardenView key="sample" initial={sample} onSwitch={()=>setSample(null)}/>
+  return <GardenView key="personal" initial={personal} save={save} onSwitch={snapshot=>{
+    setPersonal(snapshot)
+    setSample(createSampleGarden())
+  }}/>
+}
+
+function GardenView({initial,save,onSwitch}:{
+  initial:GardenSave
+  save?:(data:GardenSave)=>Promise<void>
+  onSwitch:(snapshot:GardenSave)=>void
+}){
+  const [switching,setSwitching]=useState(false)
   const [savedBoard,setBoard]=useState(initial.board)
   const [slots,setSlots]=useState(initial.slots)
   const [tasks,setTasks]=useState(initial.tasks)
+  const [manualFlowers,setManualFlowers]=useState(initial.manualFlowers)
+  const localDay=useLocalDay()
+  const seeds=flowersLeft(manualFlowers,localDay.toDateString())
+  const snapshot=useMemo(()=>{
+    if(savedBoard===initial.board && slots===initial.slots && tasks===initial.tasks && manualFlowers===initial.manualFlowers)return initial
+    return {...initial,board:savedBoard,slots,tasks,manualFlowers}
+  },
+    [initial,savedBoard,slots,tasks,manualFlowers])
   const [saveFailed,setSaveFailed]=useState(false)
   const [retry,setRetry]=useState(0)
   useLayoutEffect(()=>{
-    if(savedBoard===initial.board && slots===initial.slots && tasks===initial.tasks)return
+    if(!save || snapshot===initial)return
     let current=true
-    save({...initial,board:savedBoard,slots,tasks}).then(
+    save(snapshot).then(
       ()=>{if(current)setSaveFailed(false)},
       error=>{
         console.error(error)
@@ -179,7 +225,7 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
       },
     )
     return ()=>{current=false}
-  },[initial,save,savedBoard,slots,tasks,retry])
+  },[initial,save,snapshot,retry])
   const [now,setNow]=useState(Date.now)
   // Store planting times, deriving size only when a growth boundary is reached.
   const board=useMemo(()=>savedBoard.map((kind,id)=>{
@@ -197,7 +243,30 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
       document.removeEventListener('visibilitychange',refresh)
     }
   },[savedBoard,now])
-  const [tool,setTool]=useState<Exclude<Tool,'New'> | null>(null)
+  const [tool,setTool]=useState<Exclude<Tool,'New'> | 'Tree' | null>(null)
+  const [browsing,setBrowsing]=useState(false)
+  const decorationSelected=tool!==null && tool!=='Tree'
+  const decorationsOpen=browsing || decorationSelected
+  const decorations=useRef<HTMLDivElement>(null)
+  const decorationsButton=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    if(!browsing)return
+    function dismiss(event:Event){
+      if(!decorations.current?.contains(event.target as Node))setBrowsing(false)
+    }
+    document.addEventListener('pointerdown',dismiss)
+    document.addEventListener('focusin',dismiss)
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss)
+      document.removeEventListener('focusin',dismiss)
+    }
+  },[browsing])
+  function closeDecorations(){
+    setBrowsing(false)
+    setTool(null)
+    setNotice('')
+    decorationsButton.current?.focus()
+  }
   const [selected,setSelected]=useState<number | null>(null)
   const trees=board.flatMap((kind,id)=>isTree(kind) ? [id] : [])
   const flowerCount=board.reduce((total,kind)=>{
@@ -211,6 +280,9 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
+  const pointers=useRef(new Map<number,{x:number,y:number}>())
+  const swipe=useRef<{id:number,x:number,y:number}|null>(null)
+  const suppressTap=useRef(false)
   const game=useRef<ReturnType<typeof garden>|null>(null)
   const timer=useRef(0)
   function tell(message:string){
@@ -280,12 +352,31 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
       tell(stages[Number(next)]+' · '+(Number(next)+1)+' of 5')
     }else if(tool==='Clear')next=kind.startsWith('flower:Lotus:')?'pond':'grass'
     else if(tool==='Grass' && (kind==='path'||kind==='pond'))next='grass'
+    else if(tool==='Flower'){
+      const day=new Date().toDateString()
+      const left=flowersLeft(manualFlowers,day)
+      if(left<=0)return tell('Daily flower limit reached. Try again tomorrow.')
+      if(kind!=='grass' && kind!=='pond')return tell('Choose grass or an empty pond')
+      next=plantFlower(kind)
+      setManualFlowers({day,count:dailyFlowerLimit-left+1})
+      if(left===1){
+        setTool(null)
+        setBrowsing(true)
+      }
+      tell('Planted '+next.split(':')[2]+' · '+(left===1 ? 'More seeds tomorrow' : (left-1)+' left today'))
+    }
     else if(kind!=='grass')return tell('Clear this block first')
+    else if(tool==='Tree'){
+      // Restore any tasks belonging to a previously cleared tree on this tile.
+      if(!slots[id])setSlots({...slots,[id]:[]})
+      setBoard(savedBoard.with(id,'tree'))
+      selectTree(id)
+      tell('Tree planted!')
+      return
+    }
     else if(tool===null && trees.length===0)next='tree'
-    else if(tool===null){
-      next='0'
-      tell('Seed planted! Tap it to water it.')
-    }else next=tool.toLowerCase()
+    else if(tool===null)return
+    else next=tool.toLowerCase()
     if(next!==kind){
       if(isTree(kind) || isTree(next))setSelected(null)
       setBoard(savedBoard.with(id,next))
@@ -300,7 +391,60 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
     game.current?.update(board)
   },[board])
   useEffect(()=>{game.current?.select(selected)},[selected,board])
-  return <main onClick={event=>{if(event.target===event.currentTarget)setSelected(null)}}>
+  return <main
+    onPointerDown={event=>{
+      const active=pointers.current
+      if(!active.size)suppressTap.current=false
+      const target=event.target as Element
+      if(event.button!==0 || (target!==canvas.current && !target.matches('button.fruit')))return
+      target.setPointerCapture(event.pointerId)
+      const point={x:event.clientX,y:event.clientY}
+      active.set(event.pointerId,point)
+      if(active.size===1 && event.isPrimary){
+        swipe.current={id:event.pointerId,...point}
+      }else{
+        // Neither finger should rotate the garden or tap a tile after a pinch.
+        swipe.current=null
+        suppressTap.current=true
+      }
+    }}
+    onPointerMove={event=>{
+      const active=pointers.current
+      const point=active.get(event.pointerId)
+      if(!point)return
+      if(active.size===2){
+        const [a,b]=active.values()
+        const other=point===a ? b : a
+        const before=Math.hypot(point.x-other.x,point.y-other.y)
+        const after=Math.hypot(event.clientX-other.x,event.clientY-other.y)
+        if(before>1 && after>1)game.current?.zoomBy(after/before)
+      }
+      point.x=event.clientX
+      point.y=event.clientY
+    }}
+    onLostPointerCapture={event=>{
+      pointers.current.delete(event.pointerId)
+      if(swipe.current?.id===event.pointerId)swipe.current=null
+    }}
+    onPointerUp={event=>{
+      pointers.current.delete(event.pointerId)
+      const start=swipe.current
+      if(start?.id!==event.pointerId)return
+      swipe.current=null
+      const dx=event.clientX-start.x
+      const dy=event.clientY-start.y
+      suppressTap.current=Math.hypot(dx,dy)>12
+      if(Math.abs(dx)>=40 && Math.abs(dx)>Math.abs(dy)*1.5){
+        game.current?.rotate(-Math.sign(dx))
+      }
+    }}
+    onClickCapture={event=>{
+      if(suppressTap.current && event.detail>0){
+        event.stopPropagation()
+        suppressTap.current=false
+      }
+    }}
+    onClick={event=>{if(event.target===event.currentTarget)setSelected(null)}}>
     <div className="sky">
       <div className="clouds far"><Cloud far/><Cloud far/><Cloud far/></div>
       <div className="clouds near">
@@ -318,7 +462,7 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
           <Icon name="New"/><span>Task Garden</span>
         </button>
       </h1>
-      <Weekday onChange={ground=>game.current?.setGroundView(ground)}/>
+      <Weekday day={localDay} onChange={ground=>game.current?.setGroundView(ground)}/>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>
@@ -340,42 +484,85 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
         : notice}</output>
       <button aria-label="Rotate left" onClick={()=>game.current?.rotate(-1)}><Icon name="Rotate"/></button>
       <nav aria-label="Garden tools">
-        {tools.map(name=>name==='New' ?
-          <button key={name} disabled={target===null || full} onClick={()=>setNewTaskTree(target)}
+          <button disabled={target===null || full} onClick={()=>setNewTaskTree(target)}
             title={full ? 'Tree full · Complete a task to add another fruit' : target!==null ? 'Add a fruit' : trees.length ? 'Select a tree first' : 'Plant a tree first'}>
-            <Apple color="#ed3038"/>{name}
-          </button> :
-          <button key={name} aria-pressed={tool===name} onClick={()=>{setTool(tool===name ? null : name);setNotice('')}}>
-            <Icon name={name}/>{name}
+            <Apple color="#ed3038"/>New
           </button>
-        )}
+          {board.includes('pink') && <button aria-pressed={tool==='Tree'} onClick={()=>{
+            setBrowsing(false)
+            setTool(tool==='Tree' ? null : 'Tree')
+            if(tool==='Tree')setNotice('')
+            else tell('Tap grass to plant a tree')
+          }}>
+            <Icon name="Tree"/>Tree
+          </button>}
+          <div ref={decorations} onKeyDown={event=>{
+            if(event.key==='Escape' && decorationsOpen)closeDecorations()
+          }}>
+            <button className="decorations" ref={decorationsButton} aria-expanded={decorationsOpen}
+              aria-controls="decoration-tools" data-active={decorationSelected}
+              title={decorationSelected ? 'Selected: '+tool : 'Decorations'}
+              onClick={()=>{
+                if(decorationsOpen)return closeDecorations()
+                setTool(null)
+                setNotice('')
+                setBrowsing(true)
+              }}>
+              <Icon name="Decorations"/>Decorations
+            </button>
+            <div id="decoration-tools" role="group" aria-label="Decorations" hidden={!decorationsOpen}>
+              {tools.filter(name=>name!=='New').map(name=>
+                <button key={name} disabled={name==='Flower' && seeds<=0} aria-pressed={tool===name} onClick={()=>{
+                  if(tool===name)return closeDecorations()
+                  setBrowsing(false)
+                  setTool(name)
+                  if(name==='Flower'){
+                    tell('Tap grass or a pond · '+seeds+' left today')
+                  }else setNotice('')
+                }}>
+                  <Icon name={name==='Flower' ? 'Decorations' : name}/>{name}
+                  {name==='Flower' && seeds>0 && <span className="seed-count" aria-label={seeds===1 ? '1 seed' : seeds+' seeds'}>{seeds}</span>}
+                </button>
+              )}
+            </div>
+          </div>
       </nav>
       <button aria-label="Rotate right" onClick={()=>game.current?.rotate(1)}><Icon name="Rotate"/></button>
     </footer>
     <dialog ref={resetDialog} aria-labelledby="reset-title" aria-describedby="reset-description">
       <h2 id="reset-title">Reset and regenerate your garden?</h2>
-      <p id="reset-description">This will erase your current garden and all saved fruit tasks on this device. You’ll start with one tree and one fruit.</p>
+      <p id="reset-description">{save ? 'This will erase your current garden and all saved fruit tasks on this device.' : 'This will reset only the temporary sample.'} You’ll start with one tree and one fruit.</p>
       <div className="reset-actions">
         <button onClick={()=>resetDialog.current?.close()}>Cancel</button>
         <button onClick={resetGarden}>Reset garden</button>
       </div>
     </dialog>
-    <dialog ref={dialog}>
-      <h2>Grow your garden</h2>
-      <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
-      <p>Tap the active tool to deselect it. With no tool selected, tap grass to plant a seed, then tap it four times to grow a sunflower.</p>
-      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants. Rotate the garden to reach hidden blocks.</p>
-      <p>Your garden saves on this device.</p>
-      {previousBoard && <p><button onClick={()=>{
-        setSelected(null)
-        setBoard(previousBoard)
-        dialog.current?.close()
-      }}>Sample Garden</button></p>}
+    <dialog ref={dialog} onCancel={event=>{if(switching)event.preventDefault()}}>
+      <h2>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
+      <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
+      <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
+      <p>Open Decorations to choose Grass, Path, Pond, Flower or Clear. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap the active tool again to deselect it.</p>
+      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants. Swipe left or right across the garden or use the arrows to rotate it. Spread two fingers to zoom in or pinch them together to zoom out.</p>
+      <p><button disabled={switching} onClick={async()=>{
+        if(save){
+          setSwitching(true)
+          try{
+            await save(snapshot)
+          }catch(error){
+            console.error(error)
+            setSwitching(false)
+            setSaveFailed(true)
+            return
+          }
+        }
+        onSwitch(snapshot)
+      }}>{switching ? 'Saving…' : save ? 'Sample Garden' : 'Back to my garden'}</button></p>
+      {saveFailed && <p role="alert">Couldn’t save your garden. Please try again.</p>}
       <div className="reset-actions">
-        <button className="reset" aria-haspopup="dialog" onClick={()=>resetDialog.current?.showModal()}>
+        <button disabled={switching} className="reset" aria-haspopup="dialog" onClick={()=>resetDialog.current?.showModal()}>
           <Icon name="Reset"/>Reset
         </button>
-        <button onClick={()=>dialog.current?.close()}>Got it</button>
+        <button disabled={switching} onClick={()=>dialog.current?.close()}>Got it</button>
       </div>
     </dialog>
   </main>

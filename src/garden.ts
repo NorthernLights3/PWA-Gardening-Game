@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const tools = ['New','Grass','Path','Pond','Clear'] as const
+export const tools = ['New','Grass','Path','Pond','Flower','Clear'] as const
 export type Tool = typeof tools[number]
 export const stages = ['Seed','Sprout','Seedling','Bud','Sunflower']
 export function isTree(kind:string){
@@ -447,6 +447,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       pos.needsUpdate=true
     })
   }
+  let zoom=1
   let view=0, viewFrame=0
   function setGroundView(ground:boolean){
     cancelAnimationFrame(viewFrame)
@@ -474,7 +475,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       height=Math.max(height,depth*.577+1.79)
     })
     const groundZoom=Math.min((camera.right-camera.left)/10.45,(camera.top-camera.bottom)/3.6)
-    camera.zoom=T.MathUtils.lerp(3.875/height,groundZoom,view)
+    camera.zoom=zoom*T.MathUtils.lerp(3.875/height,groundZoom,view)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     const {clientWidth,clientHeight,offsetLeft,offsetTop} = canvas
@@ -624,6 +625,12 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     setGroundView,
     dropFruit,
     cancelGrowth,
+    zoomBy(factor:number){
+      const next=T.MathUtils.clamp(zoom*factor,.65,2.5)
+      if(next===zoom)return
+      zoom=next
+      draw()
+    },
     rotate(dir:number){
       target+=dir*Math.PI/2
       cancelAnimationFrame(frame)

@@ -38,7 +38,7 @@ main{height:100dvh;position:relative;overflow:hidden;background:linear-gradient(
 header,footer,nav,h1,button{display:flex;align-items:center}
 header,footer{position:absolute;z-index:1;gap:14px}
 header{inset:24px 3% auto;pointer-events:none}
-button,h1,nav,dialog,output{background:#fffbed;border:3px solid white;border-radius:28px;box-shadow:0 4px 0 #acc9bb,0 8px 16px #326a8324;color:inherit}
+button,h1,nav,#decoration-tools,dialog,output{background:#fffbed;border:3px solid white;border-radius:28px;box-shadow:0 4px 0 #acc9bb,0 8px 16px #326a8324;color:inherit}
 button{font:inherit;cursor:pointer;justify-content:center;width:54px;height:54px;pointer-events:auto;touch-action:manipulation}
 button:hover:enabled{background:#fff4bd}
 button:active:enabled{transform:translateY(2px)}
@@ -52,8 +52,13 @@ footer>button:last-child svg{scale:-1 1}
 nav{padding:7px;gap:4px}
 nav button{flex-direction:column;width:76px;height:73px;font-size:14px;border-radius:18px;box-shadow:none;border-color:transparent;gap:3px;background:transparent}
 nav svg{width:39px;height:39px}
-nav button[aria-pressed=true]{background:#ffdf72;border-color:#efae38;box-shadow:inset 0 3px #fff3af}
+nav .decorations{width:8.5em}
+.decorations[aria-expanded=true]{background:#edf3df}
+#decoration-tools{position:absolute;bottom:calc(100% + 12px);left:50%;translate:-50%;padding:5px}
+#decoration-tools:not([hidden]){display:flex}
+nav button[data-active=true],nav button[aria-pressed=true]{background:#ffdf72;border-color:#efae38;box-shadow:inset 0 3px #fff3af}
 output{position:absolute;bottom:calc(100% + 14px);left:50%;translate:-50%;width:max-content;max-width:95vw;text-align:center;padding:7px 16px;font-size:14px}
+footer:has(.decorations[aria-expanded=true]) output{bottom:calc(200% + 28px)}
 output:empty{display:none}
 dialog{width:min(90%,380px);padding:24px;line-height:1.5}
 dialog::backdrop{background:#14415666}
@@ -71,9 +76,6 @@ footer{gap:10px}
 canvas{top:8%;height:75%}
 }
 @media(max-width:550px){
-footer>button{position:absolute;bottom:calc(100% + 18px)}
-footer>button:last-child{right:0}
-output{max-width:60vw}
 .near > i:first-child{scale:1.4}
 .near .trees{left:35vw}
 .near .count-cloud{top:21%;width:30vw;height:8vw;--offset:1.25vw}
@@ -162,7 +164,7 @@ button.fruit,button.fruit:hover{
   header h1{gap:3px}
   header h1 svg{width:23px;height:23px;flex:none}
   header .action{width:40px}
-  .weekday{font-size:clamp(12px,2.7vw,16px)}
+  .weekday{width:10.5em;font-size:clamp(15px,4vw,16px)}
 }
 @media(max-width:480px){
   header{inset:7px 1% auto;padding:4px;gap:2px}
@@ -174,10 +176,13 @@ button.fruit,button.fruit:hover{
   header h1 span{display:none}
   header h1 button{min-width:44px}
   header h1 svg{width:30px;height:30px}
-  .weekday{width:11em;font-size:clamp(10px,3.1vw,12px)}
 }
 .task button.complete{background:#b6e783}
 
 .count-cloud:is(.tasks,.trees) strong{font-size:min(1.65vw + 2px,32px)}
 @media(max-width:550px){.count-cloud:is(.tasks,.trees) strong{font-size:3vw}}
 output .retry{width:auto;height:auto;background:none;border:0;box-shadow:none}
+canvas,button.fruit{touch-action:none}
+@media(max-width:350px){footer{gap:4px}}
+#decoration-tools button{position:relative}
+.seed-count{position:absolute;right:0;top:0;min-width:1.5em;line-height:1.5;border-radius:50%;background:#345d36;color:white;font-size:12px}
