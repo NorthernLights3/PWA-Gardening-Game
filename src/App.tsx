@@ -141,7 +141,8 @@ function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}
   </div>
 }
 
-function Weekday(){
+function Weekday({onChange}:{onChange:(ground:boolean)=>void}){
+  const [ground,setGround]=useState(false)
   const [day,setDay]=useState(()=>new Date())
   useEffect(()=>{
     let timer:number
@@ -162,7 +163,13 @@ function Weekday(){
   },[])
   const weekday=day.toLocaleDateString('en',{weekday:'long'})
   const date=day.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit'})
-  return <span className="weekday">{weekday} {date}</span>
+  return <div className="weekday">
+    <button aria-pressed={ground} title={ground?'Return to isometric view':'View from ground level'}
+      onClick={()=>{
+        setGround(!ground)
+        onChange(!ground)
+      }}>{weekday} {date}</button>
+  </div>
 }
 
 export default function App(){
@@ -311,7 +318,7 @@ export default function App(){
           <Icon name="New"/><span>Task Garden</span>
         </button>
       </h1>
-      <Weekday/>
+      <Weekday onChange={ground=>game.current?.setGroundView(ground)}/>
       <AppActions tell={tell}/>
     </header>
     <canvas ref={canvas} aria-label="7 by 7 garden. Choose a tool and tap a block."/>

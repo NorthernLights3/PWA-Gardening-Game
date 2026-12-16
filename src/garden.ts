@@ -447,10 +447,24 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       pos.needsUpdate=true
     })
   }
+  let view=0, viewFrame=0
+  function setGroundView(ground:boolean){
+    cancelAnimationFrame(viewFrame)
+    const start=performance.now()
+    const from=view, to=ground?1:0
+    function transition(time:number){
+      const progress=reduced.matches ? 1 : T.MathUtils.smoothstep(time-start,0,800)
+      view=T.MathUtils.lerp(from,to,progress)
+      viewFrame=progress<1 ? requestAnimationFrame(transition) : 0
+      draw()
+    }
+    transition(start)
+  }
   function draw(){
     animateGrowth()
-    camera.position.set(Math.sin(angle)*10,7.07,Math.cos(angle)*10)
-    camera.lookAt(0,.25,0)
+    const focus=T.MathUtils.lerp(.25,.78,view)
+    camera.position.set(Math.sin(angle)*10,focus+6.82*(1-view),Math.cos(angle)*10)
+    camera.lookAt(0,focus,0)
     // Leave headroom when a tall tree rotates into the far corner.
     let height=3.875
     previous.forEach((kind,id)=>{
@@ -459,7 +473,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       const depth=-x*Math.sin(angle)-z*Math.cos(angle)
       height=Math.max(height,depth*.577+1.79)
     })
-    camera.zoom=3.875/height
+    const groundZoom=Math.min((camera.right-camera.left)/10.45,(camera.top-camera.bottom)/3.6)
+    camera.zoom=T.MathUtils.lerp(3.875/height,groundZoom,view)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     const {clientWidth,clientHeight,offsetLeft,offsetTop} = canvas
@@ -548,7 +563,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     lastBreeze=time
     const t=time*.001
     wind.set(Math.sin(t*2.15),Math.cos(t*2.15),Math.sin(t*3.7),Math.cos(t*3.7))
-    if(!frame)draw()
+    if(!frame && !viewFrame)draw()
   }
   function toggleBreeze(){
     cancelAnimationFrame(breezeFrame)
@@ -606,6 +621,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
   }
   return {
     select,
+    setGroundView,
     dropFruit,
     cancelGrowth,
     rotate(dir:number){
@@ -639,6 +655,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       syncFruits()
     },
     dispose(){
+      cancelAnimationFrame(viewFrame)
       reduced.removeEventListener('change',toggleBreeze)
       cancelAnimationFrame(breezeFrame)
       observer.disconnect()
