@@ -1,6 +1,6 @@
 # Task Garden
 
-A React, TypeScript and Vite progressive web app. Water a sunflower through five stages. Progress is stored in localStorage on the current device.
+A React, TypeScript and Vite progressive web app. Garden layouts, flower growth times, and tasks are saved in IndexedDB on the current device. Existing browser saves are imported automatically on first launch.
 
 ## Development
 

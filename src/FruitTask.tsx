@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import type { Task } from './database'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 const initialTask = {
   title: 'Your first task',
@@ -17,31 +18,39 @@ function Apple({color}:{color:string}){
   </svg>
 }
 
-export function FruitTask({id,index,onSelect,onComplete}:{
-  id:number
+export function FruitTask({saved,index,onSave,onSelect,onComplete}:{
+  saved?:Task
+  onSave:(task:Task)=>void
   index:number
   onSelect:()=>void
   onComplete:(button:HTMLButtonElement)=>boolean
 }){
-  const key = 'fruit-task-' + id + (index ? '-'+index : '')
-  const [task,setTask] = useState<typeof initialTask>(() => {
-    const saved = localStorage.getItem(key)
-    if(saved) return JSON.parse(saved)
-    return index ? {...initialTask,title:'New task '+(index+1),body:''} : initialTask
-  })
-  const [draft,setDraft] = useState(task)
-  const fruit = useRef<HTMLButtonElement>(null)
-  const [blocked,setBlocked] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const task=saved ?? (index ? {...initialTask,title:'New task '+(index+1),body:''} : initialTask)
+  const [editing,setEditing]=useState(false)
+  const fruit=useRef<HTMLButtonElement>(null)
   return <>
     <button ref={fruit} className="fruit" data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
       title={task.title} onClick={()=>{
-        setBlocked(false)
         onSelect()
-        setDraft(task)
-        dialog.current?.showModal()
+        setEditing(true)
       }}/>
-    <dialog ref={dialog} className="task" aria-label="Fruit task"
+    {editing && <TaskDialog task={task} onSave={onSave} onClose={()=>setEditing(false)}
+      onComplete={()=>onComplete(fruit.current!)}/>}
+  </>
+}
+
+export function TaskDialog({task,onSave,onClose,onComplete}:{
+  task?:Task
+  onSave:(task:Task)=>void
+  onClose:()=>void
+  onComplete?:()=>boolean
+}){
+  const [draft,setDraft]=useState(task ?? {...initialTask,title:'',body:''})
+  const [blocked,setBlocked]=useState(false)
+  const dialog=useRef<HTMLDialogElement>(null)
+  const heading=task ? 'Fruit task' : 'New task'
+  useLayoutEffect(()=>{dialog.current?.showModal()},[])
+  return <dialog ref={dialog} className="task" aria-label={heading} onClose={onClose}
       onClick={event=>{
         if(event.target !== event.currentTarget) return
         const {left,right,top,bottom} = event.currentTarget.getBoundingClientRect()
@@ -51,11 +60,10 @@ export function FruitTask({id,index,onSelect,onComplete}:{
       <form onSubmit={event=>{
         event.preventDefault()
         const next = {...draft,title:draft.title.trim()}
-        localStorage.setItem(key,JSON.stringify(next))
-        setTask(next)
+        onSave(next)
         dialog.current?.close()
       }}>
-        <h2><Apple color={draft.color}/>Fruit task</h2>
+        <h2><Apple color={draft.color}/>{heading}</h2>
         <label>Title
           <input required pattern=".*\S.*" value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/>
         </label>
@@ -77,15 +85,13 @@ export function FruitTask({id,index,onSelect,onComplete}:{
           <button type="submit">Save task</button>
         </div>
         {blocked && <small role="alert">Clear a tile 1–2 tiles from the tree, then complete this task.</small>}
-        <button type="button" className="complete" onClick={()=>{
-          if(!onComplete(fruit.current!)){
+        {onComplete && <button type="button" className="complete" onClick={()=>{
+          if(!onComplete()){
             setBlocked(true)
             return
           }
-          localStorage.removeItem(key)
           dialog.current?.close()
-        }}>Complete</button>
+        }}>Complete</button>}
       </form>
     </dialog>
-  </>
 }

@@ -180,3 +180,4 @@ button.fruit,button.fruit:hover{
 
 .count-cloud:is(.tasks,.trees) strong{font-size:min(1.65vw + 2px,32px)}
 @media(max-width:550px){.count-cloud:is(.tasks,.trees) strong{font-size:3vw}}
+output .retry{width:auto;height:auto;background:none;border:0;box-shadow:none}
