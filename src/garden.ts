@@ -175,6 +175,30 @@ function block(kind:string,id:number) {
   const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves] : material)
   mesh.position.set(id%7-3,0,Math.floor(id/7)-3)
   mesh.castShadow=mesh.receiveShadow=true
+  if(foliageStart){
+    // Keep the ground fixed. The upper trunk and crown share the fruit transform.
+    const first=parts.slice(0,groundEnd).reduce((n,g)=>n+g.attributes.position.count,0)
+    const positions=geometry.attributes.position
+    const rest=positions.array.slice(first*3)
+    const point=new T.Vector3()
+    const crown=new T.Matrix4()
+    mesh.userData.crown=crown
+    mesh.userData.bend=(lag:number)=>{
+      const {x,z}=mesh.position
+      const lean=lag/Math.sqrt(1+x*x+z*z)
+      crown.makeRotationY(lag).setPosition(z*lean,0,-x*lean)
+      for(let i=first;i<positions.count;i++){
+        const offset=(i-first)*3
+        point.fromArray(rest,offset)
+        const weight=Math.min(1,Math.max(0,point.y))
+        point.applyMatrix4(crown)
+        positions.setXYZ(i,T.MathUtils.lerp(rest[offset],point.x,weight),point.y,
+          T.MathUtils.lerp(rest[offset+2],point.z,weight))
+      }
+      positions.needsUpdate=true
+      geometry.computeBoundingSphere()
+    }
+  }
   mesh.userData.wave=wave
   mesh.userData.id=id
   return mesh
@@ -260,8 +284,11 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
       if(!tile)return
       const center=tile.position.clone()
       const bend=tile.userData.wave.dot(wind)*treeSway
-      center.set(tile.position.x+bend,1.32,tile.position.z+bend*.38)
-      mesh.position.copy(mesh.userData.anchor)
+      center.set(0,1.32,0).applyMatrix4(tile.userData.crown).add(tile.position)
+      center.x+=bend
+      center.z+=bend*.38
+      mesh.position.copy(mesh.userData.anchor).sub(tile.position)
+        .applyMatrix4(tile.userData.crown).add(tile.position)
       mesh.position.x+=bend
       mesh.position.z+=bend*.38
       center.project(camera)
@@ -308,6 +335,14 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     const tile=pick(e)
     if(tile)act(tile.userData.id)
   }
+  let lag=0, springSpeed=0, turnSpeed=0
+  function bendTrees(){
+    tiles.forEach(tile=>tile.userData.bend?.(lag))
+  }
+  function settle(){
+    lag=springSpeed=turnSpeed=0
+    bendTrees()
+  }
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
   let breezeFrame=0, lastBreeze=0
   function breeze(time:number){
@@ -321,6 +356,10 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   function toggleBreeze(){
     cancelAnimationFrame(breezeFrame)
     if(reduced.matches){
+      cancelAnimationFrame(frame)
+      frame=0
+      angle=target
+      settle()
       wind.set(0,0,0,0)
       draw()
     }else breezeFrame=requestAnimationFrame(breeze)
@@ -330,7 +369,9 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
   let startAngle=angle, elapsed=0, lastTime=0
   function animate(time:number){
     // Limit skipped frames so a slow render cannot jump across the turn.
-    elapsed+=Math.min(1000/30,Math.max(0,time-lastTime))
+    const dt=Math.min(1/30,Math.max(0,time-lastTime)/1000)
+    const previousAngle=angle
+    elapsed+=dt*1000
     lastTime=time
     const t=Math.min(1,elapsed/736)
     // Spend most of the turn moving, then ease through two smaller rebounds.
@@ -340,7 +381,30 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number)=>void){
     if(t<.65) angle=lerp(startAngle,target+overshoot,smoothstep(t,0,.65))
     else if(t<.88) angle=lerp(target+overshoot,target-rebound,smoothstep(t,.65,.88))
     else angle=lerp(target-rebound,target,smoothstep(t,.88,1))
-    frame=t<1 ? requestAnimationFrame(animate) : 0
+    // Camera rotation is opposite to ground rotation. Changes in angular
+    // velocity impart momentum to the canopy, including on a mid-turn reversal.
+    if(dt>0){
+      const speed=(angle-previousAngle)/dt
+      springSpeed+=T.MathUtils.clamp(speed-turnSpeed,-6,6)*.85
+      turnSpeed=speed
+      const steps=Math.ceil(dt*120)
+      const step=dt/steps
+      for(let i=0;i<steps;i++){
+        springSpeed-=(225*lag+9*springSpeed)*step
+        lag+=springSpeed*step
+        if(Math.abs(lag)>.32){
+          lag=Math.sign(lag)*.32
+          springSpeed=0
+        }
+      }
+    }
+    if(t<1 || Math.abs(lag)>.001 || Math.abs(springSpeed)>.01 || turnSpeed!==0){
+      bendTrees()
+      frame=requestAnimationFrame(animate)
+    }else{
+      frame=0
+      settle()
+    }
     draw()
   }
   return {
