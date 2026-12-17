@@ -506,7 +506,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       const azimuth=Math.PI/4+index*Math.PI*(3-Math.sqrt(5))
       const height=1.14+((index*3+2)%7)*.122
       const distance=height<1.5 ? .73 : Math.sqrt(.66**2-(height-1.55)**2)
-      mesh.position.set(Math.sin(azimuth)*distance,height,Math.cos(azimuth)*distance).add(tree.position)
+      mesh.position.set(Math.sin(azimuth)*distance,height,Math.cos(azimuth)*distance)
       mesh.userData.anchor=mesh.position.clone()
       mesh.scale.setScalar(Math.min(.105,.35/Math.sqrt(Number(canopy.dataset.count))))
     })
@@ -576,7 +576,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       pos.needsUpdate=true
     })
   }
-  let zoom=1
+  let zoom=1, horizontalOffset=0, verticalOffset=0
   let view=0, viewFrame=0
   function setGroundView(ground:boolean){
     cancelAnimationFrame(viewFrame)
@@ -605,6 +605,9 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     })
     const groundZoom=Math.min((camera.right-camera.left)/10.45,(camera.top-camera.bottom)/3.6)
     camera.zoom=zoom*T.MathUtils.lerp(3.875/height,groundZoom,view)
+    // Pan along screen axes so fruit targets and tile picking share the same projection.
+    camera.translateX(-horizontalOffset*(camera.right-camera.left)/camera.zoom)
+    camera.translateY(verticalOffset*(camera.top-camera.bottom)/camera.zoom)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     const {clientWidth,clientHeight,offsetLeft,offsetTop} = canvas
@@ -619,7 +622,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       center.set(0,1.32,0).applyMatrix4(tile.userData.crown).add(tile.position)
       center.x+=bend
       center.z+=bend*.38
-      mesh.position.copy(mesh.userData.anchor).sub(tile.position)
+      mesh.position.copy(mesh.userData.anchor)
         .applyMatrix4(tile.userData.crown).add(tile.position)
       mesh.position.x+=bend
       mesh.position.z+=bend*.38
@@ -674,9 +677,36 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
   }
   canvas.onpointermove=e=>{if(e.pointerType==='mouse') hover(pick(e))}
   canvas.onpointerleave=()=>hover()
-  canvas.onclick=e=>{
-    const tile=pick(e)
-    act(tile?.userData.id ?? null)
+  // Only delay tile actions when there is a view change to reset.
+  const doubleTapMs=320
+  let pendingTap:{x:number,y:number,id:number|null,timer:number}|null=null
+  function commitTap(){
+    if(!pendingTap)return
+    const {timer,id}=pendingTap
+    clearTimeout(timer)
+    pendingTap=null
+    act(id)
+  }
+  function beforePress(e:PointerEvent){
+    if(e.target!==canvas && e.target!==canvas.parentElement)commitTap()
+  }
+  document.addEventListener('pointerdown',beforePress,true)
+  function screenTap(e:MouseEvent){
+    const {clientX:x,clientY:y}=e
+    if(pendingTap && Math.hypot(x-pendingTap.x,y-pendingTap.y)<=24){
+      clearTimeout(pendingTap.timer)
+      pendingTap=null
+      zoom=1
+      horizontalOffset=0
+      verticalOffset=0
+      highlight.visible=false
+      draw()
+      return
+    }
+    commitTap()
+    const id=e.target===canvas ? pick(e)?.userData.id ?? null : null
+    if(zoom===1 && horizontalOffset===0 && verticalOffset===0)return act(id)
+    pendingTap={x,y,id,timer:window.setTimeout(commitTap,doubleTapMs)}
   }
   let lag=0, springSpeed=0, turnSpeed=0
   function bendTrees(){
@@ -757,12 +787,14 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
   return {
     select,
     setGroundView,
+    screenTap,
     dropFruit,
     cancelGrowth,
-    zoomBy(factor:number){
-      const next=T.MathUtils.clamp(zoom*factor,.65,2.5)
-      if(next===zoom)return
-      zoom=next
+    transformView(factor:number,dx=0,dy=0){
+      if(!canvas.clientWidth || !canvas.clientHeight)return
+      horizontalOffset=T.MathUtils.clamp(horizontalOffset+dx/canvas.clientWidth,-.4,.4)
+      verticalOffset=T.MathUtils.clamp(verticalOffset+dy/canvas.clientHeight,-.4,.4)
+      zoom=T.MathUtils.clamp(zoom*factor,.65,2.5)
       draw()
     },
     rotate(dir:number){
@@ -805,7 +837,9 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       fruitObserver.disconnect()
       fruitMeshes.forEach(mesh=>mesh.material.dispose())
       cancelAnimationFrame(frame)
-      canvas.onpointermove=canvas.onpointerleave=canvas.onclick=null
+      document.removeEventListener('pointerdown',beforePress,true)
+      if(pendingTap)clearTimeout(pendingTap.timer)
+      canvas.onpointermove=canvas.onpointerleave=null
       clearSelection()
       skip.dispose()
       mask.dispose()

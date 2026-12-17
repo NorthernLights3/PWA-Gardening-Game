@@ -203,6 +203,40 @@ function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}
   </div>
 }
 
+// Pointer events drive the camera on touchscreens. Cancel the browser's
+// separate pinch gestures before they can magnify the entire page.
+function bindGardenPinch(root:HTMLElement,zoomBy:(factor:number)=>void){
+  const controller=new AbortController()
+  const options={capture:true,passive:false,signal:controller.signal}
+  let touches=0
+  function trackTouches(event:TouchEvent){
+    touches=event.touches.length
+    if(touches>1 && event.cancelable)event.preventDefault()
+  }
+  root.addEventListener('touchstart',trackTouches,options)
+  root.addEventListener('touchmove',trackTouches,options)
+  root.addEventListener('touchend',trackTouches,options)
+  root.addEventListener('touchcancel',trackTouches,options)
+
+  // Safari also emits gesture events. Only apply their scale for trackpads.
+  let lastScale=1
+  function gesture(event:Event){
+    if(event.cancelable)event.preventDefault()
+    const scale=(event as Event & {scale:number}).scale
+    if(event.type==='gesturechange' && !touches && scale>0)zoomBy(scale/lastScale)
+    lastScale=scale>0 ? scale : 1
+  }
+  root.addEventListener('gesturestart',gesture,options)
+  root.addEventListener('gesturechange',gesture,options)
+  root.addEventListener('gestureend',gesture,options)
+  root.addEventListener('wheel',event=>{
+    if(!event.ctrlKey)return
+    event.preventDefault()
+    zoomBy(Math.exp(-event.deltaY*.01))
+  },options)
+  return ()=>controller.abort()
+}
+
 function useLocalDay(){
   const [day,setDay]=useState(()=>new Date())
   useEffect(()=>{
@@ -336,8 +370,8 @@ function GardenView({initial,save,onSwitch}:{
   const [notice,setNotice]=useState('')
   const canvas=useRef<HTMLCanvasElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
-  const pointers=useRef(new Map<number,{x:number,y:number}>())
-  const swipe=useRef<{id:number,x:number,y:number}|null>(null)
+  const pointers=useRef(new Map<number,{x:number,y:number,touch:boolean}>())
+  const tapStart=useRef<{id:number,x:number,y:number}|null>(null)
   const suppressTap=useRef(false)
   const game=useRef<ReturnType<typeof garden>|null>(null)
   const timer=useRef(0)
@@ -442,7 +476,8 @@ function GardenView({initial,save,onSwitch}:{
   useEffect(()=>{
     const instance=garden(canvas.current!,id=>id===null ? setSelected(null) : act(id))
     game.current=instance
-    return ()=>{instance.dispose();clearTimeout(timer.current)}
+    const unbind=bindGardenPinch(canvas.current!.parentElement!,instance.transformView)
+    return ()=>{unbind();instance.dispose();clearTimeout(timer.current)}
   },[])
   useEffect(()=>{
     game.current?.update(board)
@@ -453,15 +488,15 @@ function GardenView({initial,save,onSwitch}:{
       const active=pointers.current
       if(!active.size)suppressTap.current=false
       const target=event.target as Element
-      if(event.button!==0 || (target!==canvas.current && !target.matches('button.fruit')))return
+      if(event.button!==0 || (target!==canvas.current && target!==event.currentTarget && !target.matches('button.fruit')))return
       target.setPointerCapture(event.pointerId)
-      const point={x:event.clientX,y:event.clientY}
+      const point={x:event.clientX,y:event.clientY,touch:event.pointerType==='touch'}
       active.set(event.pointerId,point)
       if(active.size===1 && event.isPrimary){
-        swipe.current={id:event.pointerId,...point}
+        tapStart.current={id:event.pointerId,...point}
       }else{
         // Neither finger should rotate the garden or tap a tile after a pinch.
-        swipe.current=null
+        tapStart.current=null
         suppressTap.current=true
       }
     }}
@@ -469,31 +504,36 @@ function GardenView({initial,save,onSwitch}:{
       const active=pointers.current
       const point=active.get(event.pointerId)
       if(!point)return
-      if(active.size===2){
+      const start=tapStart.current
+      if(start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>12){
+        suppressTap.current=true
+      }
+      if(active.size===2 && point.touch){
         const [a,b]=active.values()
         const other=point===a ? b : a
-        const before=Math.hypot(point.x-other.x,point.y-other.y)
-        const after=Math.hypot(event.clientX-other.x,event.clientY-other.y)
-        if(before>1 && after>1)game.current?.zoomBy(after/before)
+        if(other.touch){
+          const before=Math.hypot(point.x-other.x,point.y-other.y)
+          const after=Math.hypot(event.clientX-other.x,event.clientY-other.y)
+          // Each pointer contributes half its movement to the midpoint.
+          const scale=before>1 && after>1 ? after/before : 1
+          game.current?.transformView(scale,(event.clientX-point.x)/2,(event.clientY-point.y)/2)
+        }
       }
       point.x=event.clientX
       point.y=event.clientY
     }}
     onLostPointerCapture={event=>{
       pointers.current.delete(event.pointerId)
-      if(swipe.current?.id===event.pointerId)swipe.current=null
+      if(tapStart.current?.id===event.pointerId)tapStart.current=null
     }}
     onPointerUp={event=>{
       pointers.current.delete(event.pointerId)
-      const start=swipe.current
+      const start=tapStart.current
       if(start?.id!==event.pointerId)return
-      swipe.current=null
+      tapStart.current=null
       const dx=event.clientX-start.x
       const dy=event.clientY-start.y
-      suppressTap.current=Math.hypot(dx,dy)>12
-      if(Math.abs(dx)>=40 && Math.abs(dx)>Math.abs(dy)*1.5){
-        game.current?.rotate(-Math.sign(dx))
-      }
+      suppressTap.current ||= Math.hypot(dx,dy)>12
     }}
     onClickCapture={event=>{
       if(suppressTap.current && event.detail>0){
@@ -501,7 +541,11 @@ function GardenView({initial,save,onSwitch}:{
         suppressTap.current=false
       }
     }}
-    onClick={event=>{if(event.target===event.currentTarget)setSelected(null)}}>
+    onClick={event=>{
+      if(event.target===event.currentTarget || event.target===canvas.current){
+        game.current?.screenTap(event.nativeEvent)
+      }
+    }}>
     <div className="sky">
       <div className="clouds far"><Cloud far/><Cloud far/><Cloud far/></div>
       <div className="clouds near">
@@ -600,7 +644,7 @@ function GardenView({initial,save,onSwitch}:{
       <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
       <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
       <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Fountain requires at least two trees, and Light post requires at least three. Grow at least 2 flowers to unlock the Wind Gauge. Mail box unlocks after 14 days from installation or the first detected standalone launch. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap Decorations again to deselect the active decoration.</p>
-      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants and decorations. Swipe left or right across the garden or use the arrows to rotate it. Spread two fingers to zoom in or pinch them together to zoom out.</p>
+      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants and decorations. Drag with two fingers to move the garden in any direction. Use the arrows to rotate it. Spread two fingers on the garden to zoom in or pinch to zoom out. Double-tap or double-click the garden or sky to reset zoom and position.</p>
       <p><button disabled={switching} onClick={async()=>{
         if(save){
           setSwitching(true)
