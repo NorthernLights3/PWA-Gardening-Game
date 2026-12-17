@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const tools = ['New','Grass','Path','Pond','Flower','Clear'] as const
+export const tools = ['New','Grass','Path','Pond','Flower','Fence','Fountain','Wind Gauge','Light post','Mail box','Clear'] as const
 export type Tool = typeof tools[number]
 export const stages = ['Seed','Sprout','Seedling','Bud','Sunflower']
 export function isTree(kind:string){
@@ -76,7 +76,74 @@ function waveAt(x:number,z:number){
 const puff = new T.DodecahedronGeometry(1,1)
 const boxes = new Map<string,T.BufferGeometry>()
 
-function block(kind:string,id:number) {
+function addFountainWater(tile:T.Mesh,id:number){
+  const water=new T.MeshBasicMaterial()
+  const streams=5, drops=12
+  const spray=new T.InstancedMesh(sphere,water,1+streams*drops)
+  const ring=new T.TorusGeometry(1,.055,5,32)
+  const ripple=new T.Mesh(ring,new T.MeshBasicMaterial({color:0xe5ffff,transparent:true}))
+  ripple.rotation.x=-Math.PI/2
+  tile.add(spray,ripple)
+  tile.geometry.addEventListener('dispose',()=>{
+    spray.dispose()
+    water.dispose()
+    ring.dispose()
+    ripple.material.dispose()
+  })
+
+  const pose=new T.Object3D()
+  const blue=new T.Color('#22bfff'),foam=new T.Color('#e0ffff')
+  spray.setColorAt(0,blue)
+  for(let i=1;i<=streams*drops;i++)spray.setColorAt(i,i%3 ? new T.Color('#63eaff') : foam)
+  // Cover the full arc even when no droplet is at its peak.
+  spray.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),.95)
+  tile.userData.flow=(time:number)=>{
+    const t=time+id*.37
+    const height=.8+.09*Math.sin(t*4)
+    pose.position.set(0,.68+height/2,0)
+    pose.scale.set(.057,height/2+.04,.057)
+    pose.updateMatrix()
+    spray.setMatrixAt(0,pose.matrix)
+    for(let arm=0;arm<streams;arm++){
+      const angle=arm*2*Math.PI/streams
+      for(let i=0;i<drops;i++){
+        const phase=(t*.93+arm*.13+i/drops)%1
+        // Constant horizontal speed and gravity spread the drops on descent.
+        const radius=.35*phase
+        const y=.68+4*height*phase*(1-phase)-.42*phase*phase
+        pose.position.set(radius*Math.cos(angle),y,radius*Math.sin(angle))
+        pose.scale.set(.035,.044+.065*Math.abs(1-2*phase),.035)
+        pose.updateMatrix()
+        spray.setMatrixAt(1+arm*drops+i,pose.matrix)
+      }
+    }
+    spray.instanceMatrix.needsUpdate=true
+    const progress=(t*2)%1
+    const radius=.1+.27*progress
+    ripple.scale.setScalar(radius)
+    ripple.position.y=.226+.08*Math.sqrt(1-(radius/.39)**2)
+    ripple.material.opacity=1-progress*progress
+  }
+  tile.userData.flow(0)
+}
+
+const fenceDirections=[
+  {dx:-1,dz:0,bit:1},
+  {dx:1,dz:0,bit:2},
+  {dx:0,dz:-1,bit:4},
+  {dx:0,dz:1,bit:8},
+]
+
+function fenceLinks(board:string[],id:number){
+  let links=0
+  for(const {dx,dz,bit} of fenceDirections){
+    const column=id%7+dx
+    if(column>=0 && column<7 && board[id+dx+7*dz]==='fence')links|=bit
+  }
+  return links
+}
+
+function block(kind:string,id:number,links:number) {
   const parts:T.BufferGeometry[]=[]
   let foliageStart=0
   function shape(base:T.BufferGeometry,color:string,x:number,y:number,z:number,w=1,h=1,d=1,angle=0) {
@@ -202,10 +269,65 @@ function block(kind:string,id:number) {
     }
   }
   if(kind==='fence'){
+    // Meet at a shared post so bends and junctions need no special models.
+    box('#fff2cc',0,.31,0,.18,.62,.18)
+    const horizontal=1|2, vertical=4|8
+    const axis=links & vertical ? vertical : horizontal
+    const arms=links & horizontal && links & vertical ? links : axis
+    for(const {dx,dz,bit} of fenceDirections){
+      if(!(arms & bit))continue
+      // End unconnected rails inside the last picket.
+      const length=links & bit ? .51 : .34
+      for(const y of [.16,.41]){
+        box('#edbb80',dx*length/2,y,dz*length/2,dx?length:.08,.095,dz?length:.08,.01)
+      }
+      box('#fff2cc',dx/3,.29,dz/3,dx?.18:.1,.58,dz?.18:.1)
+    }
+  }
+  if(kind==='fountain'){
+    ball('#bccadd',0,.13,0,.46,.16,.46)
+    ball('#47d7ed',0,.22,0,.39,.08,.39)
+    box('#e1ebf2',0,.4,0,.14,.4,.14)
+    ball('#bccadd',0,.57,0,.26,.11,.26)
+    ball('#24c9f5',0,.64,0,.215,.065,.215)
+  }
+  let rotor:T.Mesh | undefined
+  if(kind==='wind gauge'){
+    const iron='#47566a'
+    box(iron,0,.07,0,.3,.14,.3)
+    box('#eac18a',0,.51,0,.12,.94,.12)
+    box(iron,0,.96,.04,.16,.16,.24)
+    // Build around the axle so the sails turn independently of the post.
     const start=parts.length
-    for(const y of [.16,.41]) box('#edbb80',0,y,-.35,1,.095,.08)
-    for(const x of [-.33,0,.33]) box('#fff2cc',x,.29,-.29,.2,.58,.09)
-    if(id%7===6) parts.slice(start).forEach(g=>g.rotateY(-Math.PI/2))
+    for(let i=0;i<4;i++){
+      const angle=i*Math.PI/2
+      box(iron,0,.21,0,.04,.42,.04).rotateZ(angle)
+      box('#ef5640',.047,.29,0,.14,.29,.055,.015).rotateZ(angle)
+      box('#fff1cf',.047,.35,0,.142,.055,.058,.008).rotateZ(angle)
+    }
+    ball('#ffc13d',0,0,.035,.09,.09,.07)
+    const blades=mergeGeometries(parts.splice(start))
+    blades.setAttribute('sway',new T.BufferAttribute(new Float32Array(blades.attributes.position.count*4),4))
+    rotor=new T.Mesh(blades,material)
+    rotor.position.set(0,.96,.16)
+    rotor.rotation.z=Math.PI/4
+    rotor.castShadow=rotor.receiveShadow=true
+  }
+  if(kind==='light post'){
+    const iron='#374d59'
+    box(iron,0,.09,0,.26,.18,.26)
+    box(iron,0,.59,0,.09,1,.09)
+    box('#ffea84',0,1.1,0,.29,.36,.29)
+    for(const y of [.92,1.29])box(iron,0,y,0,.39,.08,.39)
+    ball(iron,0,1.33,0,.14,.11,.14)
+  }
+  if(kind==='mail box'){
+    box('#ad6939',0,.32,0,.13,.64,.13)
+    box('#df4740',0,.74,0,.42,.39,.57,.11)
+    box('#fff1cd',0,.73,.28,.35,.32,.04)
+    box('#593d39',0,.79,.31,.22,.045,.03)
+    box('#ffbd32',.23,.9,0,.045,.4,.05)
+    box('#ffbd32',.23,1.07,.07,.05,.12,.18)
   }
   if(kind==='mushroom'){
     for(const s of [-1,1]){
@@ -268,6 +390,13 @@ function block(kind:string,id:number) {
     geometry.addGroup(firstLeaf,geometry.attributes.position.count-firstLeaf,1)
   }
   const mesh=new T.Mesh(geometry,foliageStart ? [material,leaves,material] : material)
+  if(kind==='fountain')addFountainWater(mesh,id)
+  if(rotor){
+    const blades=rotor.geometry
+    geometry.addEventListener('dispose',()=>blades.dispose())
+    mesh.add(rotor)
+    mesh.userData.rotor=rotor
+  }
   mesh.position.set(id%7-3,0,Math.floor(id/7)-3)
   mesh.castShadow=mesh.receiveShadow=true
   if(foliageStart){
@@ -534,7 +663,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
   function pick(e:MouseEvent){
     const rect=canvas.getBoundingClientRect()
     ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera)
-    return ray.intersectObjects(tiles,false)[0]?.object
+    const hit=ray.intersectObjects(tiles,true)[0]?.object
+    return hit?.parent?.userData.id!==undefined ? hit.parent : hit
   }
   function hover(tile?:T.Object3D){
     if(highlight.visible===!!tile && (!tile || highlight.position.equals(tile.position)))return
@@ -564,6 +694,10 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     lastBreeze=time
     const t=time*.001
     wind.set(Math.sin(t*2.15),Math.cos(t*2.15),Math.sin(t*3.7),Math.cos(t*3.7))
+    tiles.forEach(({userData},id)=>{
+      userData.flow?.(t)
+      if(userData.rotor)userData.rotor.rotation.z=id-t*2.4-.3*Math.sin(t*2.15)
+    })
     if(!frame && !viewFrame)draw()
   }
   function toggleBreeze(){
@@ -647,13 +781,14 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     },
     update(board:string[]){
       board.forEach((kind,id)=>{
-        if(previous[id]===kind)return
+        const links=kind==='fence' ? fenceLinks(board,id) : 0
+        if(previous[id]===kind && (kind!=='fence' || links===fenceLinks(previous,id)))return
         if(drops.get(id)?.rest)finishDrop(id)
         if(tiles[id]){
           scene.remove(tiles[id])
           tiles[id].geometry.dispose()
         }
-        tiles[id]=block(kind,id)
+        tiles[id]=block(kind,id,links)
         scene.add(tiles[id])
       })
       scene.updateMatrixWorld()

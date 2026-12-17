@@ -30,6 +30,13 @@ const icons = {
   Grass:<path fill="#88d848" d="M7 34Q8 22 3 13Q12 16 16 25Q14 13 20 4Q25 13 24 25Q29 15 37 13Q32 22 33 34Z"/>,
   Path:<path fill="#edbb72" d="M14 5H26L28 11H12ZM11 15H29L32 22H8ZM7 26H33L37 35H3Z"/>,
   Pond:<><ellipse fill="#57d7eb" cx="20" cy="24" rx="17" ry="10"/><path fill="#8bd64c" d="M21 19L32 15C29 6 9 9 10 17Q11 25 31 21Z"/></>,
+  Fence:<g fill="#ffe3ad"><path d="M3 15H37V29H3Z"/>{[5,17,29].map(x=><path key={x} transform={`translate(${x})`} d="M0 35V10L3 5L6 10V35Z"/>)}</g>,
+  Fountain:<><path fill="#bbcddd" d="M5 24H35Q32 32 23 32L27 36H13L17 32Q8 32 5 24M11 14H29Q29 19 22 20V24H18V20Q11 19 11 14Z"/><path stroke="#26b7df" d="M20 13Q15 0 10 9M20 13Q25 0 30 9"/></>,
+  'Wind Gauge':<><path d="M20 18V37M13 37H27"/>{[45,135,225,315].map(angle=>
+    <path key={angle} transform={`rotate(${angle} 20 18)`} fill="#ef5640" d="M20 18V2H27V13Z"/>
+  )}<circle cx="20" cy="18" r="4" fill="#ffc13d"/></>,
+  'Light post':<><path d="M20 23V36M13 36H27"/><path fill="#ffdf56" d="M9 11H31L27 24H13Z"/><path fill="#52637a" d="M6 11L20 3L34 11Z"/></>,
+  'Mail box':<><path fill="#c58752" d="M17 24H23V37H17Z"/><path fill="#ef6553" d="M4 26V16Q4 9 11 9H29Q36 9 36 16V26Z"/><path fill="#fff2cf" d="M4 26V16Q11 2 18 16V26Z"/><path d="M8 18H14M25 19V4H33V9H25"/></>,
   Clear:<><path fill="#ce8546" d="M10 28L31 4L36 8L14 32Z"/><path fill="#bfced5" d="M4 36Q3 26 12 19L23 29Q15 38 4 36Z"/></>,
   Reset:<path d="M6 6V17H17M6 17A14 14 0 1 1 8 28"/>,
   Share:<g strokeWidth="3.5"><path d="M13 17.5L26 10.5M13 22.5L26 29.5"/><circle cx="8" cy="20" r="5.5"/><circle cx="31" cy="8" r="5.5"/><circle cx="31" cy="32" r="5.5"/></g>,
@@ -541,8 +548,8 @@ function GardenView({initial,save,onSwitch}:{
       <h2>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
       <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
       <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
-      <p>Open Decorations to choose Grass, Path, Pond, Flower or Clear. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap the active tool again to deselect it.</p>
-      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants. Swipe left or right across the garden or use the arrows to rotate it. Spread two fingers to zoom in or pinch them together to zoom out.</p>
+      <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap the active tool again to deselect it.</p>
+      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants and decorations. Swipe left or right across the garden or use the arrows to rotate it. Spread two fingers to zoom in or pinch them together to zoom out.</p>
       <p><button disabled={switching} onClick={async()=>{
         if(save){
           setSwitching(true)
