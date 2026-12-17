@@ -1,6 +1,11 @@
 *{box-sizing:border-box}
 body{margin:0;color:#344d38;font:700 16px ui-rounded,'Arial Rounded MT Bold',system-ui,sans-serif}
-main{height:100dvh;position:relative;overflow:hidden;background:linear-gradient(#81d3fa,#b6edfc 55%,#e7fbef)}
+main{
+  height:100dvh;position:relative;overflow:hidden;background:linear-gradient(#81d3fa,#b6edfc 55%,#e7fbef);
+  -webkit-tap-highlight-color:transparent;
+  -webkit-user-select:none;user-select:none;
+}
+main :is(input,textarea){-webkit-user-select:text;user-select:text}
 .sky{position:absolute;inset:0;pointer-events:none}
 .clouds.far{--period:240s;opacity:.55}
 .clouds.near{--period:125s}
@@ -91,14 +96,14 @@ header h1{font-size:14px}
 }
 
 header{padding:8px 10px;gap:8px;top:12px}
-header h1{background:transparent;color:whitesmoke;text-shadow:0 2px 4px rgba(25,76,95,.7)}
+header h1,header .action,header .action:hover:enabled{background:transparent;color:whitesmoke;text-shadow:0 2px 4px rgba(25,76,95,.9)}
 header h1 button,header h1 button:hover:enabled{background:transparent;border:0;box-shadow:none;width:auto;height:44px;padding:0;gap:inherit;letter-spacing:inherit;text-shadow:inherit}
 header dialog{pointer-events:auto}
 header h1,header>button{border:0;box-shadow:none;height:44px}
 header>button{width:44px;flex-shrink:0}
 header>button svg{width:24px;height:24px}
-header .action{width:auto;gap:8px;padding:0 16px;background:#e2f2d3}
-header .install{background:#ffdf72}
+header .action{width:auto;gap:8px;padding:0 16px}
+header .action svg{filter:drop-shadow(0 2px 4px rgba(25,76,95,.9))}
 dialog input{width:100%;padding:10px;margin-bottom:18px;font:inherit;color:inherit}
 canvas{top:max(6%,68px);height:min(79%,calc(100% - 175px))}
 @media(max-width:730px),(max-height:700px){
@@ -116,7 +121,7 @@ header h1{font-size:16px}
 canvas{height:calc(100% - 128px)}
 }
 
-nav button:disabled{opacity:.55;cursor:not-allowed}
+nav button:disabled,nav button[aria-disabled=true]{opacity:.55;cursor:not-allowed}
 .canopy{
   position:absolute;left:0;top:0;pointer-events:none
 }

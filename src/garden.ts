@@ -583,7 +583,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     const start=performance.now()
     const from=view, to=ground?1:0
     function transition(time:number){
-      const progress=reduced.matches ? 1 : T.MathUtils.smoothstep(time-start,0,800)
+      const progress=reduced.matches ? 1 : T.MathUtils.smoothstep(time-start,0,533)
       view=T.MathUtils.lerp(from,to,progress)
       viewFrame=progress<1 ? requestAnimationFrame(transition) : 0
       draw()

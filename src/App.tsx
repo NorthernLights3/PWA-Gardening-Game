@@ -16,7 +16,10 @@ const icons = {
     <path fill="#bd7540" d="M17 20H23L25 37H15Z"/>
     <path fill="#80d94d" d="M11 27C1 27 0 13 10 12C11 0 29 0 30 12C40 13 39 27 29 27Q20 32 11 27Z"/>
   </g>,
-  Decorations:<g strokeWidth={2.3}>
+  Decorations:<g fill="currentColor" stroke="none">
+    {[6,20,34].map(x=><circle key={x} cx={x} cy="20" r="5.5"/>)}
+  </g>,
+  Flower:<g strokeWidth={2.3}>
     <path stroke="#44832e" strokeWidth="3.5" d="M19 24V38"/>
     <path fill="#88d848" d="M19 36Q21 26 34 27Q31 38 19 36Z"/>
     <g fill="#ffce32" strokeWidth="1.7">
@@ -48,14 +51,57 @@ function Icon({name}:{name:keyof typeof icons}){
 }
 type InstallEvent = Event & { prompt(): Promise<unknown> }
 
+function isStandalone(){
+  return matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & {standalone?:boolean}).standalone===true
+}
+
+const installKey='task-garden-installed-at'
+const twoWeeks=14*24*60*60*1000
+
+function useMailboxHint(){
+  const [hint,setHint]=useState<string>()
+  useLayoutEffect(()=>{
+    let timer:number
+    function refresh(){
+      clearTimeout(timer)
+      const installedAt=Number(localStorage.getItem(installKey))
+      if(!installedAt){
+        setHint('Install Task Garden and open it from your home screen to start the 14-day wait.')
+        return
+      }
+      const remaining=installedAt+twoWeeks+1-Date.now()
+      if(remaining<=0){
+        setHint(undefined)
+        return
+      }
+      setHint('Mail box unlocks after '+new Date(installedAt+twoWeeks).toLocaleString()+'.')
+      timer=window.setTimeout(refresh,Math.min(remaining,twoWeeks))
+    }
+    function recordInstall(){
+      if(!localStorage.getItem(installKey))localStorage.setItem(installKey,String(Date.now()))
+      refresh()
+    }
+    if(isStandalone())recordInstall()
+    else refresh()
+    window.addEventListener('appinstalled',recordInstall)
+    window.addEventListener('storage',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{
+      clearTimeout(timer)
+      window.removeEventListener('appinstalled',recordInstall)
+      window.removeEventListener('storage',refresh)
+      document.removeEventListener('visibilitychange',refresh)
+    }
+  },[])
+  return hint
+}
+
 function AppActions({tell}:{tell:(message:string)=>void}){
   const installPrompt=useRef<InstallEvent | null>(null)
   const instructions=useRef<HTMLDialogElement>(null)
   const link=useRef<HTMLDialogElement>(null)
-  const [installed,setInstalled]=useState(()=>
-    matchMedia('(display-mode: standalone)').matches ||
-    (navigator as Navigator & {standalone?:boolean}).standalone===true
-  )
+  const [installed,setInstalled]=useState(isStandalone)
   const url=new URL('.',location.href).href
 
   useEffect(()=>{
@@ -251,15 +297,14 @@ function GardenView({initial,save,onSwitch}:{
     }
   },[savedBoard,now])
   const [tool,setTool]=useState<Exclude<Tool,'New'> | 'Tree' | null>(null)
-  const [browsing,setBrowsing]=useState(false)
+  const [decorationsOpen,setDecorationsOpen]=useState(false)
   const decorationSelected=tool!==null && tool!=='Tree'
-  const decorationsOpen=browsing || decorationSelected
   const decorations=useRef<HTMLDivElement>(null)
   const decorationsButton=useRef<HTMLButtonElement>(null)
   useEffect(()=>{
-    if(!browsing)return
+    if(!decorationsOpen)return
     function dismiss(event:Event){
-      if(!decorations.current?.contains(event.target as Node))setBrowsing(false)
+      if(!decorations.current?.contains(event.target as Node))setDecorationsOpen(false)
     }
     document.addEventListener('pointerdown',dismiss)
     document.addEventListener('focusin',dismiss)
@@ -267,10 +312,9 @@ function GardenView({initial,save,onSwitch}:{
       document.removeEventListener('pointerdown',dismiss)
       document.removeEventListener('focusin',dismiss)
     }
-  },[browsing])
+  },[decorationsOpen])
   function closeDecorations(){
-    setBrowsing(false)
-    setTool(null)
+    setDecorationsOpen(false)
     setNotice('')
     decorationsButton.current?.focus()
   }
@@ -281,6 +325,11 @@ function GardenView({initial,save,onSwitch}:{
     return kind.startsWith('flower:') || kind==='4' ? total+1 : total
   },0)
   const [cloudPeriod]=useState(()=>80+Math.random()*24)
+  const unlockHints:Partial<Record<Tool,string>>={'Mail box':useMailboxHint()}
+  if(trees.length<2)unlockHints.Fountain='Grow at least 2 trees to unlock Fountain.'
+  if(trees.length<3)unlockHints['Light post']='Grow at least 3 trees to unlock the Light post.'
+  if(flowerCount<2)unlockHints['Wind Gauge']='Grow at least 2 flowers to unlock the Wind Gauge.'
+  if(seeds<=0)unlockHints.Flower='Out of seeds. Come back tomorrow for more.'
   const taskCount=trees.reduce((sum,id)=>sum+(slots[id]?.length ?? 1),0)
   const target=trees.length===1 ? trees[0] : selected
   const full=target!==null && slots[target]?.length>=fruitLimit
@@ -368,7 +417,7 @@ function GardenView({initial,save,onSwitch}:{
       setManualFlowers({day,count:dailyFlowerLimit-left+1})
       if(left===1){
         setTool(null)
-        setBrowsing(true)
+        setDecorationsOpen(true)
       }
       tell('Planted '+next.split(':')[2]+' · '+(left===1 ? 'More seeds tomorrow' : (left-1)+' left today'))
     }
@@ -383,6 +432,7 @@ function GardenView({initial,save,onSwitch}:{
     }
     else if(tool===null && trees.length===0)next='tree'
     else if(tool===null)return
+    else if(unlockHints[tool])return tell(unlockHints[tool])
     else next=tool.toLowerCase()
     if(next!==kind){
       if(isTree(kind) || isTree(next))setSelected(null)
@@ -486,9 +536,9 @@ function GardenView({initial,save,onSwitch}:{
     {newTaskTree!==null && <TaskDialog onClose={()=>setNewTaskTree(null)}
       onSave={task=>addFruit(newTaskTree,task)}/>}
     <footer>
-      <output>{saveFailed ?
+      <output>{notice || (saveFailed ?
         <button className="retry" onClick={()=>setRetry(value=>value+1)}>Changes unsaved. Retry</button>
-        : notice}</output>
+        : null)}</output>
       <button aria-label="Rotate left" onClick={()=>game.current?.rotate(-1)}><Icon name="Rotate"/></button>
       <nav aria-label="Garden tools">
           <button disabled={target===null || full} onClick={()=>setNewTaskTree(target)}
@@ -496,7 +546,7 @@ function GardenView({initial,save,onSwitch}:{
             <Apple color="#ed3038"/>New
           </button>
           {board.includes('pink') && <button aria-pressed={tool==='Tree'} onClick={()=>{
-            setBrowsing(false)
+            setDecorationsOpen(false)
             setTool(tool==='Tree' ? null : 'Tree')
             if(tool==='Tree')setNotice('')
             else tell('Tap grass to plant a tree')
@@ -513,21 +563,22 @@ function GardenView({initial,save,onSwitch}:{
                 if(decorationsOpen)return closeDecorations()
                 setTool(null)
                 setNotice('')
-                setBrowsing(true)
+                setDecorationsOpen(!decorationSelected)
               }}>
-              <Icon name="Decorations"/>Decorations
+              <Icon name={decorationSelected ? tool : 'Decorations'}/>Decorations
             </button>
             <div id="decoration-tools" role="group" aria-label="Decorations" hidden={!decorationsOpen}>
               {tools.filter(name=>name!=='New').map(name=>
-                <button key={name} disabled={name==='Flower' && seeds<=0} aria-pressed={tool===name} onClick={()=>{
-                  if(tool===name)return closeDecorations()
-                  setBrowsing(false)
-                  setTool(name)
-                  if(name==='Flower'){
+                <button key={name} aria-disabled={!!unlockHints[name]} aria-pressed={tool===name} onClick={()=>{
+                  const hint=unlockHints[name]
+                  if(hint)return tell(hint)
+                  closeDecorations()
+                  setTool(tool===name ? null : name)
+                  if(name==='Flower' && tool!==name){
                     tell('Tap grass or a pond · '+seeds+' left today')
-                  }else setNotice('')
+                  }
                 }}>
-                  <Icon name={name==='Flower' ? 'Decorations' : name}/>{name}
+                  <Icon name={name}/>{name}
                   {name==='Flower' && seeds>0 && <span className="seed-count" aria-label={seeds===1 ? '1 seed' : seeds+' seeds'}>{seeds}</span>}
                 </button>
               )}
@@ -548,7 +599,7 @@ function GardenView({initial,save,onSwitch}:{
       <h2>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
       <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
       <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
-      <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap the active tool again to deselect it.</p>
+      <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Fountain requires at least two trees, and Light post requires at least three. Grow at least 2 flowers to unlock the Wind Gauge. Mail box unlocks after 14 days from installation or the first detected standalone launch. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap Decorations again to deselect the active decoration.</p>
       <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants and decorations. Swipe left or right across the garden or use the arrows to rotate it. Spread two fingers to zoom in or pinch them together to zoom out.</p>
       <p><button disabled={switching} onClick={async()=>{
         if(save){
