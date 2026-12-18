@@ -82,14 +82,19 @@ const leaves = new T.MeshStandardMaterial({
 })
 // Two waves travel across the board. The same coefficients move fruit and foliage.
 const wind=new T.Vector4()
+const pondWave=new T.Vector4()
+function updateWave(target:T.Vector4,t:number){
+  target.set(Math.sin(t*2.15),Math.cos(t*2.15),Math.sin(t*3.7),Math.cos(t*3.7))
+}
 const treeSway=.135
 for(const surface of [material,leaves]){
   surface.onBeforeCompile=shader=>{
     shader.uniforms.wind={value:wind}
-    shader.vertexShader='uniform vec4 wind; attribute vec4 sway;\n'+shader.vertexShader.replace(
+    shader.uniforms.pondWave={value:pondWave}
+    shader.vertexShader='uniform vec4 wind, pondWave; attribute float isRipple; attribute vec4 sway;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       float bend = dot(wind, sway);
+       float bend = dot(mix(wind, pondWave, isRipple), sway);
        transformed.x += bend;
        transformed.z += bend * 0.38;`
     )
@@ -250,8 +255,15 @@ function block(kind:string,id:number,links:number) {
     }
   }
   const surfaceEnd=parts.length
+  let rippleEnd=surfaceEnd
   if(wet){
-    for(const s of [-1,1]) box('#b6ffff',s*.17,.009,s*.29,.24,.018,.05)
+    const direction=id%2 ? 1 : -1
+    for(const s of [-1,1]){
+      box('#b6ffff',direction*s*.17,.009,s*.29,.24,.018,.05)
+      box('#92efff',direction*s*.07,.009,s*.38,.13,.018,.035)
+      box('#92efff',-direction*s*.32,.009,s*.24,.15,.018,.04)
+    }
+    rippleEnd=parts.length
     if(!bloom && id%2){
       ball('#56ad54',-.08,.025,0,.26,.035,.21)
       for(let i=-1;i<=1;i++) ball('#ff90bf',i*.064,.105,0,.05,.1,.065,-i*.65)
@@ -448,6 +460,7 @@ function block(kind:string,id:number,links:number) {
     ball('#ffc13d',0,0,.035,.09,.09,.07)
     const blades=mergeGeometries(parts.splice(start))
     blades.setAttribute('sway',new T.BufferAttribute(new Float32Array(blades.attributes.position.count*4),4))
+    blades.setAttribute('isRipple',new T.BufferAttribute(new Uint8Array(blades.attributes.position.count),1))
     rotor=new T.Mesh(blades,material)
     rotor.position.set(0,.96,.16)
     rotor.rotation.z=Math.PI/4
@@ -502,25 +515,28 @@ function block(kind:string,id:number,links:number) {
   const wave=waveAt(id%7-3,Math.floor(id/7)-3)
   const geometry=mergeGeometries(parts)
   const sway=new Float32Array(geometry.attributes.position.count*4)
+  const isRipple=new Uint8Array(geometry.attributes.position.count)
   const weighted=new T.Vector4()
   let vertex=0
   if(kind!=='grass') parts.forEach((part,index)=>{
     const pos=part.attributes.position
+    if(index>=surfaceEnd && index<rippleEnd)isRipple.fill(1,vertex,vertex+pos.count)
     // Offset ground details so the wave reaches each tuft and ripple in turn.
-    const localWave=index>=surfaceEnd && index<groundEnd && (!wet || index<surfaceEnd+2)
+    const localWave=index>=surfaceEnd && index<groundEnd && (!wet || index<rippleEnd)
       ? waveAt(id%7-3+pos.getX(0),Math.floor(id/7)-3+pos.getZ(0))
       : wave
     for(let i=0;i<pos.count;i++,vertex++){
       if(index<surfaceEnd)continue
       const h=Math.max(0,pos.getY(i))
       let strength=0
-      if(wet) strength=index<surfaceEnd+2 ? .17 : .03
+      if(wet) strength=index<rippleEnd ? .17 : .03
       else if(index<groundEnd) strength=h*.28
       else if(foliageStart) strength=treeSway*Math.min(1,h)
       else if(bloom||kind==='flowers'||Number(kind)>0) strength=h*.1
       if(strength) weighted.copy(localWave).multiplyScalar(strength).toArray(sway,vertex*4)
     }
   })
+  geometry.setAttribute('isRipple',new T.BufferAttribute(isRipple,1))
   geometry.setAttribute('sway',new T.BufferAttribute(sway,4))
   const plant=foliageStart || bloom || kind==='flowers' || kind==='4'
   const first=plant ? parts.slice(0,groundEnd).reduce((n,g)=>n+g.attributes.position.count,0) : 0
@@ -930,7 +946,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     if(time-lastBreeze<32)return
     lastBreeze=time
     const t=time*.001
-    wind.set(Math.sin(t*2.15),Math.cos(t*2.15),Math.sin(t*3.7),Math.cos(t*3.7))
+    updateWave(wind,t)
+    updateWave(pondWave,t*.3)
     tiles.forEach(({userData},id)=>{
       userData.flow?.(t)
       if(userData.rotor)userData.rotor.rotation.z=id-t*2.4-.3*Math.sin(t*2.15)
@@ -945,6 +962,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       angle=target
       settle()
       wind.set(0,0,0,0)
+      pondWave.set(0,0,0,0)
       draw()
     }else breezeFrame=requestAnimationFrame(breeze)
   }
