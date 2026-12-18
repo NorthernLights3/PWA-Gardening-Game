@@ -221,7 +221,20 @@ function block(kind:string,id:number,links:number) {
     box('#df9960',x,y,.49,.105,.065,.025,.012)
     box('#995437',.49,y,x,.025,.065,.105,.012)
   }
-  box(wet?'#39c6ec':kind==='path'?'#ffda8a':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
+  box(wet?'#39c6ec':kind==='path'?'#989ca2':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
+  if(kind==='path'){
+    const stones=['#d9dbde','#eceef0','#bec1c6','#e2e4e7','#cdd0d4']
+    for(let row=0;row<4;row++){
+      // Half bricks at the edges offset the joints on alternate courses.
+      const widths=row%2 ? [.25,.5,.25] : [.5,.5]
+      let left=-.5
+      for(const width of widths){
+        const tone=(id*3+row*2+(left+.5)*4)%stones.length
+        box(stones[tone],left+width/2,.009,row*.25-.375,width-.018,.064,.232,.022)
+        left+=width
+      }
+    }
+  }
   const surfaceEnd=parts.length
   if(wet){
     for(const s of [-1,1]) box('#b6ffff',s*.17,.009,s*.29,.24,.018,.05)
@@ -230,8 +243,22 @@ function block(kind:string,id:number,links:number) {
       for(let i=-1;i<=1;i++) ball('#ff90bf',i*.064,.105,0,.05,.1,.065,-i*.65)
     }
   }else if(kind==='path'){
-    for(let i=0;i<4;i++) ball(i%2?'#edbc72':'#ffeba7',i*.2-.31,.004,Math.sin(id+i*4)*.32,.08,.012,.045)
-    for(const j of [-1,0,1]) ball('#8ebd43',.26+j*.05,.072,-.34,.029,.098,.029,-j*.5)
+    // Seed by tile so tufts stay in the same mortar joints after a reload.
+    let seed=(id+1)*7919
+    function random(){
+      seed=seed*16807%2147483647
+      return seed/2147483647
+    }
+    const count=1+Math.floor(random()*3)
+    const gaps=[-.25,0,.25]
+    for(let i=0;i<count;i++){
+      const [z]=gaps.splice(Math.floor(random()*gaps.length),1)
+      const x=(random()-.5)*.76
+      for(const side of [-1,0,1]){
+        const length=.05+random()*.035
+        ball(side?'#72b641':'#a9db52',x+side*.04,.027+length*.7,z,.02,length,.014,-side*.52)
+      }
+    }
   }else if(kind!=='grass' && !bloom){
     for(const s of [-1,1]){
       const z=Math.sin(id+s)*.34
@@ -460,7 +487,7 @@ function block(kind:string,id:number,links:number) {
       const h=Math.max(0,pos.getY(i))
       let strength=0
       if(wet) strength=index<surfaceEnd+2 ? .17 : .075
-      else if(index<groundEnd) strength=kind==='path' && index<surfaceEnd+4 ? 0 : h*.9
+      else if(index<groundEnd) strength=h*.9
       else if(foliageStart) strength=treeSway*Math.min(1,h)
       else if(bloom||kind==='flowers'||Number(kind)>0) strength=h*.24
       if(strength) weighted.copy(localWave).multiplyScalar(strength).toArray(sway,vertex*4)

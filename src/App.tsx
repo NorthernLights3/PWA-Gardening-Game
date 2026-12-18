@@ -35,7 +35,10 @@ const icons = {
   Plus:<path d="M20 5V35M5 20H35" strokeWidth={7}/>,
   New:<><path fill="#65bd49" d="M20 34V21Q5 23 4 8Q20 7 20 21Q20 4 36 5Q36 21 20 21"/><path fill="#c88047" d="M5 35Q8 27 16 28Q22 22 28 29Q34 29 36 35Z"/></>,
   Grass:<path fill="#88d848" d="M7 34Q8 22 3 13Q12 16 16 25Q14 13 20 4Q25 13 24 25Q29 15 37 13Q32 22 33 34Z"/>,
-  Path:<path fill="#edbb72" d="M14 5H26L28 11H12ZM11 15H29L32 22H8ZM7 26H33L37 35H3Z"/>,
+  Path:<g stroke="#989ca2" strokeWidth="1.5">
+    <path fill="#d9dbde" d="M14 5H26L28 12H12ZM11 15H29L32 23H8ZM7 26H33L37 35H3Z"/>
+    <path fill="#eceef0" d="M20 5H26L28 12H20ZM16 15H24L25 23H15ZM7 26H20V35H3Z"/>
+  </g>,
   Pond:<><ellipse fill="#57d7eb" cx="20" cy="24" rx="17" ry="10"/><path fill="#8bd64c" d="M21 19L32 15C29 6 9 9 10 17Q11 25 31 21Z"/></>,
   Fence:<g fill="#ffe3ad"><path d="M3 15H37V29H3Z"/>{[5,17,29].map(x=><path key={x} transform={`translate(${x})`} d="M0 35V10L3 5L6 10V35Z"/>)}</g>,
   Fountain:<><path fill="#bbcddd" d="M5 24H35Q32 32 23 32L27 36H13L17 32Q8 32 5 24M11 14H29Q29 19 22 20V24H18V20Q11 19 11 14Z"/><path stroke="#26b7df" d="M20 13Q15 0 10 9M20 13Q25 0 30 9"/></>,
