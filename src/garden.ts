@@ -577,6 +577,21 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     })
   }
   let zoom=1, horizontalOffset=0, verticalOffset=0
+  let resetFrame=0
+  function resetView(){
+    cancelAnimationFrame(resetFrame)
+    const start=performance.now()
+    const fromZoom=zoom, fromX=horizontalOffset, fromY=verticalOffset
+    function transition(time:number){
+      const progress=reduced.matches ? 1 : T.MathUtils.smoothstep(time-start,0,533)
+      zoom=T.MathUtils.lerp(fromZoom,1,progress)
+      horizontalOffset=fromX*(1-progress)
+      verticalOffset=fromY*(1-progress)
+      resetFrame=progress<1 ? requestAnimationFrame(transition) : 0
+      draw()
+    }
+    transition(start)
+  }
   let view=0, viewFrame=0
   function setGroundView(ground:boolean){
     cancelAnimationFrame(viewFrame)
@@ -696,11 +711,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     if(pendingTap && Math.hypot(x-pendingTap.x,y-pendingTap.y)<=24){
       clearTimeout(pendingTap.timer)
       pendingTap=null
-      zoom=1
-      horizontalOffset=0
-      verticalOffset=0
       highlight.visible=false
-      draw()
+      resetView()
       return
     }
     commitTap()
@@ -792,6 +804,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     cancelGrowth,
     transformView(factor:number,dx=0,dy=0){
       if(!canvas.clientWidth || !canvas.clientHeight)return
+      cancelAnimationFrame(resetFrame)
       horizontalOffset=T.MathUtils.clamp(horizontalOffset+dx/canvas.clientWidth,-.4,.4)
       verticalOffset=T.MathUtils.clamp(verticalOffset+dy/canvas.clientHeight,-.4,.4)
       zoom=T.MathUtils.clamp(zoom*factor,.65,2.5)
@@ -829,6 +842,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       syncFruits()
     },
     dispose(){
+      cancelAnimationFrame(resetFrame)
       cancelAnimationFrame(viewFrame)
       reduced.removeEventListener('change',toggleBreeze)
       cancelAnimationFrame(breezeFrame)

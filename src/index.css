@@ -9,21 +9,18 @@ main{
 }
 main :is(input,textarea){-webkit-user-select:text;user-select:text}
 .sky{position:absolute;inset:0;pointer-events:none}
-.clouds.far{--period:240s;opacity:.55}
-.clouds.near{--period:125s}
+.clouds.far{opacity:.55}
 .near i{opacity:.78}
 .clouds i{
   position:absolute;left:-25vw;width:15vw;height:3.6vw;border-radius:10vw;background:white;
-  animation:drift var(--period) linear infinite;
-  animation-delay:calc(-1 * var(--phase) * var(--period));
+  animation:drift linear infinite;
 }
 .clouds i:before,.clouds i:after{content:'';position:absolute;bottom:0;background:white;border-radius:50%;width:46%;aspect-ratio:1;left:17%}
 .clouds i:after{width:32%;left:54%}
-.far i:nth-child(1){--phase:.673;top:21%;scale:.73}
-.far i:nth-child(2){--phase:.26;top:55%;scale:.42}
-.far i:nth-child(3){--phase:.62;top:77%;scale:.54}
-.near > i:nth-child(1){--phase:.207;top:29%}
-.near > i:nth-child(2){--phase:.747;top:61%;scale:1.5}
+.far i:nth-child(1){scale:.73}
+.far i:nth-child(2){scale:.42}
+.far i:nth-child(3){scale:.54}
+.near > i:nth-child(2){scale:1.5}
 .counter-wind{position:absolute;inset:0;animation:count-drift linear infinite}
 .near .count-cloud{position:absolute;top:74%;width:25.5vw;height:6.12vw;--offset:2.5vw;animation:wind-variation ease-in-out infinite alternate}
 .near .tasks{left:2vw}

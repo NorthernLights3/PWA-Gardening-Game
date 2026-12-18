@@ -178,8 +178,15 @@ function AppActions({tell}:{tell:(message:string)=>void}){
 }
 
 function Cloud({far=false}:{far?:boolean}){
-  const [period]=useState(()=>far ? 185+Math.random()*110 : 100+Math.random()*55)
-  return <i style={{animationDuration:period+'s'}}/>
+  const [style]=useState(()=>{
+    const period=far ? 185+Math.random()*110 : 100+Math.random()*55
+    return {
+      top:(5+Math.random()*95)+'%',
+      animationDuration:period+'s',
+      animationDelay:(-Math.random()*period)+'s',
+    }
+  })
+  return <i style={style}/>
 }
 
 function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}){
@@ -559,7 +566,12 @@ function GardenView({initial,save,onSwitch}:{
     </div>
     <header>
       <h1>
-        <button type="button" title="Help" aria-label="Task Garden help" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
+        <button type="button" title="Help" aria-label="Task Garden help" aria-haspopup="dialog" onClick={()=>{
+          const help=dialog.current
+          if(!help)return
+          help.showModal()
+          help.scrollTop=0
+        }}>
           <Icon name="New"/><span>Task Garden</span>
         </button>
       </h1>
@@ -639,8 +651,15 @@ function GardenView({initial,save,onSwitch}:{
         <button onClick={resetGarden}>Reset garden</button>
       </div>
     </dialog>
-    <dialog ref={dialog} onCancel={event=>{if(switching)event.preventDefault()}}>
-      <h2>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
+    <dialog ref={dialog} onCancel={event=>{if(switching)event.preventDefault()}}
+      onClick={event=>{
+        const help=event.currentTarget
+        if(switching || event.target!==help)return
+        const {left,right,top,bottom}=help.getBoundingClientRect()
+        const {clientX:x,clientY:y}=event
+        if(x<left || x>=right || y<top || y>=bottom)help.close()
+      }}>
+      <h2 tabIndex={-1}>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
       <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
       <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
       <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Fountain requires at least two trees, and Light post requires at least three. Grow at least 2 flowers to unlock the Wind Gauge. Mail box unlocks after 14 days from installation or the first detected standalone launch. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap Decorations again to deselect the active decoration.</p>
