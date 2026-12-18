@@ -76,6 +76,8 @@ export function createBoard(){
 
 const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
 const sphere = new T.SphereGeometry(1,10,8).toNonIndexed()
+const reedStem = new T.CylinderGeometry(1,1,1,6).toNonIndexed()
+const cattailHead = new T.CapsuleGeometry(.028,.083,3,8).toNonIndexed()
 const grassBlade = new T.OctahedronGeometry(1)
 const leaves = new T.MeshStandardMaterial({
   vertexColors:true,transparent:true,opacity:.8,depthWrite:false,roughness:1,
@@ -168,13 +170,20 @@ const directions=[
   {dx:0,dz:1,bit:8},
 ]
 
+function isPond(kind:string|undefined){
+  return kind==='pond'||kind?.startsWith('flower:Lotus:')||kind?.endsWith(':pond')
+}
+
 function tileLinks(board:string[],id:number){
   const kind=board[id]
-  if(kind!=='fence' && kind!=='path')return 0
+  const wet=isPond(kind)
+  if(!wet && kind!=='fence' && kind!=='path')return 0
   let links=0
   for(const {dx,dz,bit} of directions){
     const column=id%7+dx
-    if(column>=0 && column<7 && board[id+dx+7*dz]===kind)links|=bit
+    if(column<0 || column>=7)continue
+    const neighbor=board[id+dx+7*dz]
+    if(wet ? isPond(neighbor) : neighbor===kind)links|=bit
   }
   return links
 }
@@ -197,6 +206,31 @@ const lowerFrond=palmFrond(1.04,1.16,1.56)
 const upperFrond=palmFrond(.78,1.45,1.25)
 const trunkRing=new T.CylinderGeometry(.84,1,.17,9).toNonIndexed()
 const palmHeight=1.68
+
+function pondSurface(links:number){
+  const outline=new T.Shape()
+  // Trace the shoreline, extending connected sides to the tile boundary.
+  const left=links&1 ? -.5 : -.395
+  const right=links&2 ? .5 : .395
+  const top=links&4 ? .5 : .395
+  const bottom=links&8 ? -.5 : -.395
+  const radius=.32
+  const nw=links&5 ? 0 : radius
+  const ne=links&6 ? 0 : radius
+  const se=links&10 ? 0 : radius
+  const sw=links&9 ? 0 : radius
+  outline.moveTo(left+nw,top)
+  outline.lineTo(right-ne,top)
+  if(ne)outline.quadraticCurveTo(right,top,right,top-ne)
+  outline.lineTo(right,bottom+se)
+  if(se)outline.quadraticCurveTo(right,bottom,right-se,bottom)
+  outline.lineTo(left+sw,bottom)
+  if(sw)outline.quadraticCurveTo(left,bottom,left,bottom+sw)
+  outline.lineTo(left,top-nw)
+  if(nw)outline.quadraticCurveTo(left,top,left+nw,top)
+  return new T.ExtrudeGeometry(outline,{depth:.06,bevelEnabled:false,curveSegments:10})
+    .rotateX(-Math.PI/2)
+}
 
 function block(kind:string,id:number,links:number) {
   const parts:T.BufferGeometry[]=[]
@@ -221,7 +255,7 @@ function block(kind:string,id:number,links:number) {
   const bloom=kind.startsWith('flower:')
   const name=bloom ? kind.split(':')[1] : ''
   const species=flowerSpecies(name)
-  const wet=kind==='pond'||species==='Lotus'||kind.endsWith(':pond')
+  const wet=isPond(kind)
   box('#b97143',0,-.38,0,.995,.53,.995,.07)
   for(let i=0;i<3;i++){
     const x=((id*13+i*7)%17-8)*.048
@@ -229,7 +263,11 @@ function block(kind:string,id:number,links:number) {
     box('#df9960',x,y,.49,.105,.065,.025,.012)
     box('#995437',.49,y,x,.025,.065,.105,.012)
   }
-  box(wet?'#39c6ec':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
+  const grassColor=['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3]
+  if(wet){
+    box(grassColor,0,-.12,0,.997,.18,.997,.055)
+    shape(pondSurface(links),'#39c6ec',0,-.06,0)
+  }else box(grassColor,0,-.105,0,.997,.21,.997,.055)
   if(kind==='path'){
     // Trim only the outer bricks so the mortar joints stay aligned across tiles.
     const inset=.1
@@ -254,27 +292,47 @@ function block(kind:string,id:number,links:number) {
       }
     }
   }
+  // Keep grass and path details stable across reloads.
+  let seed=(id+1)*7919
+  function random(){
+    seed=seed*16807%2147483647
+    return seed/2147483647
+  }
   const surfaceEnd=parts.length
   let rippleEnd=surfaceEnd
   if(wet){
     const direction=id%2 ? 1 : -1
     for(const s of [-1,1]){
-      box('#b6ffff',direction*s*.17,.009,s*.29,.24,.018,.05)
-      box('#92efff',direction*s*.07,.009,s*.38,.13,.018,.035)
-      box('#92efff',-direction*s*.32,.009,s*.24,.15,.018,.04)
+      box('#b6ffff',direction*s*.13,.009,s*.22,.19,.018,.05)
+      box('#92efff',direction*s*.05,.009,s*.305,.11,.018,.035)
+      box('#92efff',-direction*s*.24,.009,s*.17,.12,.018,.04)
     }
     rippleEnd=parts.length
+    for(const {dx,dz,bit} of directions){
+      // Keep each clump in place when a different shore becomes connected.
+      const along=(random()-.5)*.46
+      const height=.32+random()*.12
+      if(links&bit)continue
+      const x=dx*.415+dz*along
+      const z=dz*.415-dx*along
+      const angle=dx ? Math.PI/2 : 0
+      for(const side of [-1,1]){
+        const h=height*(side===1 ? 1 : .73)
+        const sx=x+dz*side*.048,sz=z-dx*side*.048
+        shape(reedStem,'#688c32',sx,(h-.03)/2,sz,.011,h+.03,.011)
+        shape(cattailHead,'#924822',sx,h,sz)
+      }
+      for(let j=-2;j<=2;j++){
+        const h=.15-.022*Math.abs(j)
+        shape(grassBlade,j%2?'#579934':'#91c841',0,h*.84,0,.026,h,.018,-j*.29)
+          .translate(j*.047,0,0).rotateY(angle).translate(x,0,z)
+      }
+    }
     if(!bloom && id%2){
       ball('#56ad54',-.08,.025,0,.26,.035,.21)
       for(let i=-1;i<=1;i++) ball('#ff90bf',i*.064,.105,0,.05,.1,.065,-i*.65)
     }
   }else if(kind==='path'){
-    // Seed by tile so tufts stay in the same mortar joints after a reload.
-    let seed=(id+1)*7919
-    function random(){
-      seed=seed*16807%2147483647
-      return seed/2147483647
-    }
     const count=1+Math.floor(random()*3)
     const gaps=[-.25,0,.25]
     for(let i=0;i<count;i++){
@@ -285,6 +343,28 @@ function block(kind:string,id:number,links:number) {
         ball(side?'#72b641':'#a9db52',x+side*.04,.027+length*.7,z,.02,length,.014,-side*.52)
       }
     }
+  }else if(!bloom){
+    const scatter=kind==='grass'
+    let firstX=0,firstZ=0
+    for(const s of [-1,1]){
+      let x=s*.27,z=Math.sin(id+s)*.34
+      if(scatter){
+        do{
+          x=(random()-.5)*.64
+          z=(random()-.5)*.64
+        }while(s===1 && Math.hypot(x-firstX,z-firstZ)<.24)
+        if(s===-1){firstX=x;firstZ=z}
+      }
+      const angle=scatter ? random()*Math.PI : 0
+      if(scatter && random()>=.25)continue
+      for(let j=-1;j<=1;j++){
+        ball(j?'#65b53d':'#cbed65',j*.056,.075,0,.032,.084+(id%3)*.018,.032,-j*.45)
+          .rotateY(angle).translate(x,0,z)
+      }
+    }
+  }
+  if(wet || kind==='path'){
+    const baseY=wet ? -.03 : 0
     for(const {dx,dz,bit} of directions){
       if(links&bit)continue
       seed=(id+1)*7919+bit*101
@@ -295,14 +375,9 @@ function block(kind:string,id:number,links:number) {
           const t=along+side*.025
           const h=height*(side ? .38 : .5)
           const blade=shape(grassBlade,side?'#4b9e30':'#bcf34e',0,0,0,.032,h,.025,-side*.46)
-          blade.rotateY(dx ? -Math.PI/2 : 0).translate(dx*.45+Math.abs(dz)*t,h*.85,dz*.45+Math.abs(dx)*t)
+          blade.rotateY(dx ? -Math.PI/2 : 0).translate(dx*.45+Math.abs(dz)*t,h*.85+baseY,dz*.45+Math.abs(dx)*t)
         }
       }
-    }
-  }else if(kind!=='grass' && !bloom){
-    for(const s of [-1,1]){
-      const z=Math.sin(id+s)*.34
-      for(let j=-1;j<=1;j++) ball(j?'#65b53d':'#cbed65',s*.27+j*.056,.075,z,.032,.084+(id%3)*.018,.032,-j*.45)
     }
   }
   const groundEnd=parts.length
@@ -518,7 +593,7 @@ function block(kind:string,id:number,links:number) {
   const isRipple=new Uint8Array(geometry.attributes.position.count)
   const weighted=new T.Vector4()
   let vertex=0
-  if(kind!=='grass') parts.forEach((part,index)=>{
+  parts.forEach((part,index)=>{
     const pos=part.attributes.position
     if(index>=surfaceEnd && index<rippleEnd)isRipple.fill(1,vertex,vertex+pos.count)
     // Offset ground details so the wave reaches each tuft and ripple in turn.
