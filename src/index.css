@@ -102,6 +102,9 @@ header h1{font-size:14px}
   padding:7px 14px;border:2px solid white;border-radius:18px;
   background:#fffbedf2;box-shadow:0 3px 8px #194c5f26;text-align:center;font-size:13px;
 }
+.plant-status{display:contents}
+button.object-details{height:auto;padding-inline:26px;grid-template-columns:minmax(0,1fr)}
+.object-details svg{position:absolute;right:8px;width:14px;height:14px}
 .object-details strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .object-details span{color:#52694d}
 .garden-counts{
@@ -214,3 +217,25 @@ canvas,button.fruit{touch-action:none}
 @media(max-width:350px){footer{gap:4px}}
 #decoration-tools button{position:relative}
 .seed-count{position:absolute;right:0;top:0;min-width:1.5em;line-height:1.5;border-radius:50%;background:#345d36;color:white;font-size:12px}
+
+.preview-picker{flex:1}
+.preview-picker details{position:relative;margin-top:5px}
+.preview-picker summary,.preview-picker [role=radiogroup]{
+  border:2px solid #cddfc3;border-radius:12px;background:white;
+}
+.preview-picker summary,.task .preview-picker label{
+  display:flex;align-items:center;gap:10px;padding:5px 10px;cursor:pointer;
+}
+.preview-picker summary::-webkit-details-marker{display:none}
+.preview-picker summary::after{content:'▾';margin-left:auto}
+.preview-picker details[open] summary::after{transform:rotate(180deg)}
+.preview-picker svg{background:#e6f1de;border-radius:50%;padding:2px}
+.preview-picker [role=radiogroup]{
+  position:absolute;bottom:calc(100% + 4px);width:100%;max-height:min(42dvh,290px);
+  overflow:auto;overscroll-behavior:contain;box-shadow:0 4px 16px #194c5f33;
+}
+.task .preview-picker input{order:1;margin:0 0 0 auto;width:auto;accent-color:#478b38}
+.preview-picker label:hover,.preview-picker label:focus-within,.preview-picker label:has(:checked){background:#fff4bd}
+
+.task form>.preview-picker{display:block}
+#group-title~.preview-picker [role=radiogroup]{max-height:min(34dvh,158px)}

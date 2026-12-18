@@ -1,7 +1,10 @@
+import type { Fruit } from './fruits'
 import { createBoard } from './garden'
 
 export type Task = {title:string, body:string, priority:string, color:string}
 export type GardenSave = {
+  flowerNames?:Record<number,string>
+  treeFruits?:Record<number,Fruit>
   groupNames?:Record<number,string>
   manualFlowers?:{day:string,count:number}
   board:string[]

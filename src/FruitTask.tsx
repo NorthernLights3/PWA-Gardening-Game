@@ -1,3 +1,5 @@
+import { fruitColors, type Fruit } from './fruits'
+import { FlowerPicker } from './FlowerPicker'
 import type { Task } from './database'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { initialTask, fruitTaskDetails } from './taskDefaults'
@@ -12,7 +14,27 @@ export function Apple({color}:{color:string}){
   </svg>
 }
 
-export function FruitTask({saved,index,onSave,onSelect,onComplete}:{
+export function FruitIcon({name,color=fruitColors[name]}:{name:Fruit,color?:string}){
+  if(name==='Apple')return <Apple color={color}/>
+  return <svg viewBox="0 0 48 48" aria-hidden="true" stroke="#674029" strokeWidth="2" strokeLinejoin="round">
+    {name!=='Coconut' && <>
+      <path d="M23 15Q25 8 21 3" fill="none" strokeWidth="3"/>
+      <path d="M24 11Q26 1 38 4Q36 13 24 11Z" fill="#94cf42" stroke="#397238"/>
+    </>}
+    {name==='Orange' && <circle cx="24" cy="28" r="17" fill={color}/>}
+    {name==='Lemon' && <path d="M4 27Q10 23 11 20Q19 9 33 16L42 17L44 23Q40 25 39 31Q30 44 15 38L6 36Z" fill={color}/>}
+    {name==='Pear' && <path d="M24 10C14 10 19 19 11 26C1 39 14 45 24 45S47 39 37 26C29 19 34 10 24 10Z" fill={color}/>}
+    {name==='Coconut' && <>
+      <ellipse cx="24" cy="25" rx="18" ry="20" fill={color}/>
+      <path d="M19 6Q4 28 21 44M30 7Q44 29 28 44" fill="none" stroke="#64341f" opacity=".5"/>
+      <g fill="#492814"><circle cx="21" cy="14" r="2"/><circle cx="28" cy="14" r="2"/><circle cx="24" cy="20" r="2"/></g>
+    </>}
+    <path d="M13 31Q14 27 17 25" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" opacity=".65"/>
+  </svg>
+}
+
+export function FruitTask({fruitType="Apple",saved,index,onSave,onSelect,onComplete}:{
+  fruitType?:Fruit
   saved?:Task
   onSave:(task:Task)=>void
   index:number
@@ -23,27 +45,29 @@ export function FruitTask({saved,index,onSave,onSelect,onComplete}:{
   const [editing,setEditing]=useState(false)
   const fruit=useRef<HTMLButtonElement>(null)
   return <>
-    <button ref={fruit} className="fruit" data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
+    <button ref={fruit} className="fruit" data-fruit={fruitType} data-index={index} data-color={task.color} aria-label={'Open task: '+task.title}
       title={task.title} onClick={()=>{
         onSelect()
         setEditing(true)
       }}/>
-    {editing && <TaskDialog task={task} onSave={onSave} onClose={()=>setEditing(false)}
+    {editing && <TaskDialog fruitType={fruitType} task={task} onSave={onSave} onClose={()=>setEditing(false)}
       onComplete={()=>onComplete(fruit.current!)}/>}
   </>
 }
 
-export function TaskDialog({basic,task,onSave,onClose,onComplete}:{
+export function TaskDialog({fruitType="Apple",basic,flower,task,onSave,onClose,onComplete}:{
+  fruitType?:Fruit
   basic?:boolean
+  flower?:string
   task?:Task
-  onSave:(task:Task)=>void
+  onSave:(task:Task,flower?:string)=>void
   onClose:()=>void
   onComplete?:()=>boolean
 }){
-  const [draft,setDraft]=useState(task ?? {...initialTask,title:'',body:''})
+  const [draft,setDraft]=useState(task ?? {...initialTask,color:fruitColors[fruitType],title:'',body:''})
   const [blocked,setBlocked]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
-  const heading=basic ? 'Basic Task' : task ? 'Fruit task' : 'New task'
+  const heading=basic ? 'New Flower (simple task)' : task ? 'Fruit task' : 'New Fruit (grouped task)'
   useLayoutEffect(()=>{dialog.current?.showModal()},[])
   return <dialog ref={dialog} className="task" aria-label={heading} onClose={onClose}
       onClick={event=>{
@@ -55,26 +79,27 @@ export function TaskDialog({basic,task,onSave,onClose,onComplete}:{
       <form onSubmit={event=>{
         event.preventDefault()
         const next = {...draft,title:draft.title.trim()}
-        onSave(next)
+        const choice=new FormData(event.currentTarget).get('flower')
+        onSave(next,typeof choice==='string' ? choice : undefined)
         dialog.current?.close()
       }}>
-        <h2>{!basic && <Apple color={draft.color}/>}{heading}</h2>
+        <h2>{!basic && <FruitIcon name={fruitType} color={draft.color}/>}{heading}</h2>
         <label>Title
           <input required pattern=".*\S.*" value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/>
         </label>
         <label>Body
           <textarea rows={4} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/>
         </label>
-        <div>
+        {basic ? <FlowerPicker initial={flower}/> : task && <div>
           <label>Priority
             <select value={draft.priority} onChange={e=>setDraft({...draft,priority:e.target.value})}>
               {['Low','Medium','High','Critical'].map(level=><option key={level}>{level}</option>)}
             </select>
           </label>
-          {!basic && <label>Color
+          <label>Color
             <input type="color" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
-          </label>}
-        </div>
+          </label>
+        </div>}
         <div>
           <button type="button" onClick={()=>dialog.current?.close()}>Cancel</button>
           <button type="submit">Save task</button>

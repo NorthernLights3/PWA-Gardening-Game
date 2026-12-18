@@ -1,8 +1,10 @@
+import { PreviewPicker } from './FlowerPicker'
+import { fruits, type Fruit } from './fruits'
 import { fruitTaskDetails } from './taskDefaults'
 import { createSampleGarden } from './sampleGarden'
 import { taskKey, type Task, type GardenSave } from './database'
 import { useLayoutEffect, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Apple, FruitTask, TaskDialog } from './FruitTask'
+import { FruitIcon, FruitTask, TaskDialog } from './FruitTask'
 import { plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
 
 const fruitLimit=12
@@ -288,7 +290,14 @@ export default function App({initial,save}:{initial:GardenSave,save:(data:Garden
 
 type Selection={id:number,fruit?:number,tree?:boolean}
 
-function ObjectDetails({selection,kind,garden}:{selection:Selection,kind:string,garden:GardenSave}){
+function isFlower(kind:string){
+  return kind.startsWith('flower:') || kind==='flowers' || kind==='4'
+}
+
+function ObjectDetails({selection,kind,garden,name,onRename}:{
+  selection:Selection,kind:string,garden:GardenSave,name?:string,onRename:(name:string)=>void
+}){
+  const rename=useRef<HTMLDialogElement>(null)
   const {id,fruit}=selection
   const [time,setTime]=useState(Date.now)
   const growing=kind.startsWith('flower:') || kind.startsWith('sapling:')
@@ -305,19 +314,50 @@ function ObjectDetails({selection,kind,garden}:{selection:Selection,kind:string,
     title=task.title
     detail='Group Task · '+task.priority+' priority'
   }else if(isTree(kind)){
-    title=garden.groupNames?.[id] ?? 'Tree · Task Group'
+    title=name ?? 'Tree · Task Group'
     detail=(garden.slots[id]?.length ?? 1)+' of '+fruitLimit+' fruit slots filled'
   }else if(growing){
     const species=kind.startsWith('flower:') ? kind.split(':')[1] : 'Sapling'
-    const task=garden.tasks['flower-'+id]
-    title=task?.title ?? species
+    title=name ?? species
     const growth=next===Infinity ? 'Fully grown' : 'Next growth in '+Math.ceil((next-time)/60000)+' min'
-    detail=task ? species+' · '+growth : growth
+    detail=name ? species+' · '+growth : growth
   }
-  return <div className="object-details" role="status">
-    <strong>{title}</strong>
-    {detail && <span>{detail}</span>}
-  </div>
+  if(fruit!==undefined || (!isTree(kind) && !isFlower(kind))){
+    return <div className="object-details" role="status">
+      <strong>{title}</strong>
+      {detail && <span>{detail}</span>}
+    </div>
+  }
+  const heading=isTree(kind) ? 'Task Group Name' : 'Flower Name'
+  return <>
+    <div role="status" className="plant-status">
+      <button className="object-details" aria-haspopup="dialog" title="Edit name"
+        onClick={()=>{
+          const dialog=rename.current!
+          dialog.showModal()
+          dialog.querySelector('input')?.select()
+        }}>
+        <strong>{name ?? title}</strong>
+        {detail && <span>{detail}</span>}
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>
+        </svg>
+      </button>
+    </div>
+    <dialog ref={rename} className="task" aria-labelledby="rename-title"
+      onClose={event=>event.currentTarget.querySelector('form')?.reset()}>
+      <form method="dialog" onSubmit={event=>{
+        onRename(String(new FormData(event.currentTarget).get('name')).trim())
+      }}>
+        <h2 id="rename-title"><label htmlFor="plant-name">{heading}</label></h2>
+        <input id="plant-name" name="name" defaultValue={name ?? ''} required pattern=".*\S.*"/>
+        <div>
+          <button type="button" onClick={()=>rename.current?.close()}>Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+  </>
 }
 
 function GardenView({initial,save,onSwitch}:{
@@ -328,7 +368,10 @@ function GardenView({initial,save,onSwitch}:{
   const [helpTab,setHelpTab]=useState(0)
   const [switching,setSwitching]=useState(false)
   const [savedBoard,setBoard]=useState(initial.board)
+  const [flowerNames,setFlowerNames]=useState(initial.flowerNames)
   const [groupNames,setGroupNames]=useState(initial.groupNames)
+  const [treeFruits,setTreeFruits]=useState(initial.treeFruits)
+  const [newFruit,setNewFruit]=useState<Fruit>('Apple')
   const groupDialog=useRef<HTMLDialogElement>(null)
   const [treeToName,setTreeToName]=useState<number|null>(null)
   useEffect(()=>{
@@ -340,10 +383,10 @@ function GardenView({initial,save,onSwitch}:{
   const localDay=useLocalDay()
   const seeds=flowersLeft(manualFlowers,localDay.toDateString())
   const snapshot=useMemo(()=>{
-    if(groupNames===initial.groupNames && savedBoard===initial.board && slots===initial.slots && tasks===initial.tasks && manualFlowers===initial.manualFlowers)return initial
-    return {...initial,board:savedBoard,slots,tasks,manualFlowers,groupNames}
+    if(treeFruits===initial.treeFruits && flowerNames===initial.flowerNames && groupNames===initial.groupNames && savedBoard===initial.board && slots===initial.slots && tasks===initial.tasks && manualFlowers===initial.manualFlowers)return initial
+    return {...initial,board:savedBoard,slots,tasks,manualFlowers,groupNames,flowerNames,treeFruits}
   },
-    [initial,savedBoard,slots,tasks,manualFlowers,groupNames])
+    [initial,savedBoard,slots,tasks,manualFlowers,groupNames,flowerNames,treeFruits])
   const [saveFailed,setSaveFailed]=useState(false)
   const [retry,setRetry]=useState(0)
   useLayoutEffect(()=>{
@@ -410,7 +453,13 @@ function GardenView({initial,save,onSwitch}:{
   }
   const [showNames,setShowNames]=useState(false)
   const names=board.map((kind,id)=>isTree(kind) ? groupNames?.[id]
-    : kind.startsWith('flower:') ? tasks['flower-'+id]?.title : undefined)
+    : isFlower(kind) ? tasks['flower-'+id]?.title ?? flowerNames?.[id] : undefined)
+  function renamePlant(id:number,name:string){
+    const key='flower-'+id
+    if(isTree(board[id]))setGroupNames({...groupNames,[id]:name})
+    else if(tasks[key])setTasks({...tasks,[key]:{...tasks[key],title:name}})
+    else setFlowerNames({...flowerNames,[id]:name})
+  }
   const [selection,setSelection]=useState<Selection|null>(null)
   const selected=selection?.tree ? selection.id : null
   const trees=board.flatMap((kind,id)=>isTree(kind) ? [id] : [])
@@ -451,6 +500,8 @@ function GardenView({initial,save,onSwitch}:{
     setTasks({})
     setSlots({})
     setGroupNames({})
+    setTreeFruits({})
+    setFlowerNames({})
     setShowNames(false)
     game.current?.cancelGrowth()
     setSelection(null)
@@ -467,6 +518,7 @@ function GardenView({initial,save,onSwitch}:{
     // Keep any tasks from a previously cleared tree on this tile.
     if(!slots[treeToName])setSlots({...slots,[treeToName]:[]})
     setBoard(savedBoard.with(treeToName,'tree'))
+    setTreeFruits({...treeFruits,[treeToName]:newFruit})
     if(name)setGroupNames({...groupNames,[treeToName]:name})
     tell('Tap the tree to select it')
   }
@@ -528,7 +580,7 @@ function GardenView({initial,save,onSwitch}:{
       if(kind==='4')return tell('Already in bloom!')
       next=String(Number(kind)+1)
       tell(stages[Number(next)]+' · '+(Number(next)+1)+' of 5')
-    }else if(tool==='Clear')next=kind.startsWith('flower:Lotus:')?'pond':'grass'
+    }else if(tool==='Clear')next=kind.startsWith('flower:Lotus:') || kind.endsWith(':pond') ? 'pond' : 'grass'
     else if(tool==='Grass' && (kind==='path'||kind==='pond'))next='grass'
     else if(tool==='Flower'){
       const day=new Date().toDateString()
@@ -548,6 +600,7 @@ function GardenView({initial,save,onSwitch}:{
       setSelection(null)
       setTool(null)
       setNotice('')
+      setNewFruit('Apple')
       setTreeToName(id)
       return
     }
@@ -556,6 +609,16 @@ function GardenView({initial,save,onSwitch}:{
     else if(unlockHints[tool])return tell(unlockHints[tool])
     else next=tool.toLowerCase()
     if(next!==kind){
+      if(isFlower(kind) && flowerNames?.[id]){
+        const remaining={...flowerNames}
+        delete remaining[id]
+        setFlowerNames(remaining)
+      }
+      if(isTree(kind) && treeFruits?.[id]){
+        const remaining={...treeFruits}
+        delete remaining[id]
+        setTreeFruits(remaining)
+      }
       if(isTree(kind) && groupNames?.[id]){
         const remaining={...groupNames}
         delete remaining[id]
@@ -659,7 +722,8 @@ function GardenView({initial,save,onSwitch}:{
         </button>
       </h1>
       {selection && <ObjectDetails key={selection.id} selection={selection}
-        kind={board[selection.id]} garden={snapshot}/>}
+        kind={board[selection.id]} garden={snapshot} name={names[selection.id]}
+        onRename={name=>renamePlant(selection.id,name)}/>}
       <div className="garden-counts" role="status">
         <span>{taskCount} {taskCount===1 ? 'fruit' : 'fruits'}</span>
         <span>{trees.length} {trees.length===1 ? 'tree' : 'trees'}</span>
@@ -675,16 +739,17 @@ function GardenView({initial,save,onSwitch}:{
       const fruit=visibleFruit(id)
       return <div key={generation+"-"+id} data-tree={id} data-count={fruit.length} className="canopy">
         {fruit.map(index=>
-          <FruitTask key={index} index={index} saved={tasks[taskKey(id,index)]}
+          <FruitTask fruitType={treeFruits?.[id]} key={index} index={index} saved={tasks[taskKey(id,index)]}
             onSave={task=>setTasks({...tasks,[taskKey(id,index)]:task})}
             onComplete={button=>completeFruit(id,index,button)} onSelect={()=>{setTool(null);setSelection({id,fruit:index})}}/>
         )}
       </div>
     })}
     {basicTile!==null && <TaskDialog basic task={tasks['flower-'+basicTile]}
+      flower={savedBoard[basicTile].split(':')[2]}
       onClose={()=>setBasicTile(null)}
-      onSave={task=>{
-        if(!tasks['flower-'+basicTile])setBoard(savedBoard.with(basicTile,plantFlower(board[basicTile])))
+      onSave={(task,flower)=>{
+        setBoard(savedBoard.with(basicTile,plantFlower(savedBoard[basicTile],flower)))
         setTasks({...tasks,['flower-'+basicTile]:task})
       }}
       onComplete={tasks['flower-'+basicTile] ? ()=>{
@@ -694,7 +759,7 @@ function GardenView({initial,save,onSwitch}:{
         tell('Task completed!')
         return true
       } : undefined}/>}
-    {newTaskTree!==null && <TaskDialog onClose={()=>setNewTaskTree(null)}
+    {newTaskTree!==null && <TaskDialog fruitType={treeFruits?.[newTaskTree]} onClose={()=>setNewTaskTree(null)}
       onSave={task=>addFruit(newTaskTree,task)}/>}
     <footer>
       <output>{notice || (saveFailed ?
@@ -718,7 +783,7 @@ function GardenView({initial,save,onSwitch}:{
                 closeNew()
                 setTool('Basic')
                 tell('Tap grass or a pond to add a task')
-              }}><Icon name="Flower"/>Basic Task</button>
+              }}><Icon name="Flower"/>Simple Task</button>
               <button onClick={()=>{
                 closeNew()
                 setTool('Tree')
@@ -728,7 +793,7 @@ function GardenView({initial,save,onSwitch}:{
                 if(groupHint)return tell(groupHint)
                 closeNew()
                 setNewTaskTree(selected)
-              }}><Apple color="#ed3038"/>Group Task</button>
+              }}><FruitIcon name={selected===null ? 'Apple' : treeFruits?.[selected] ?? 'Apple'}/>Group Task</button>
             </div>
           </div>
           <div ref={decorations} onKeyDown={event=>{
@@ -774,8 +839,12 @@ function GardenView({initial,save,onSwitch}:{
         const name=String(new FormData(event.currentTarget).get('groupName')).trim()
         saveTree(name)
       }}>
-        <h2 id="group-title"><Icon name="Tree"/><label htmlFor="group-name">Task Group Name</label></h2>
-        <input id="group-name" name="groupName" required pattern=".*\S.*" autoFocus/>
+        <h2 id="group-title"><Icon name="Tree"/>New Task Group</h2>
+        <label htmlFor="group-name">Task Group Name
+          <input id="group-name" name="groupName" required pattern=".*\S.*" autoFocus/>
+        </label>
+        {treeToName!==null && <PreviewPicker label="Fruit" initial="Apple" options={fruits}
+          preview={name=><FruitIcon name={name}/>} onChange={setNewFruit}/>}
         <div className="group-actions">
           <button type="button" onClick={()=>groupDialog.current?.close()}>Cancel</button>
           <button type="submit">Save</button>
