@@ -193,22 +193,6 @@ function Cloud({far=false}:{far?:boolean}){
   return <i style={style}/>
 }
 
-function FlowerCloud({count}:{count:number}){
-  const [motion]=useState(()=>({
-    top:(41+Math.random()*18)+"%",
-    animationDuration:(6+Math.random()*6)+'s',
-    animationDelay:(-Math.random()*24)+'s',
-  }))
-  return <div className="count-cloud flowers" role="status" style={motion}>
-    {[0,1].map(copy=>
-      <div key={copy} className="cloud-copy" aria-hidden={copy===1}>
-        <i/>
-        {count>1 && <strong>{count} flowers</strong>}
-      </div>
-    )}
-  </div>
-}
-
 // Pointer events drive the camera on touchscreens. Cancel the browser's
 // separate pinch gestures before they can magnify the entire page.
 function bindGardenPinch(root:HTMLElement,zoomBy:(factor:number)=>void){
@@ -488,7 +472,6 @@ function GardenView({initial,save,onSwitch}:{
     if(kind==='flowers')return total+3
     return kind.startsWith('flower:') || kind==='4' ? total+1 : total
   },0)
-  const [cloudPeriod]=useState(()=>80+Math.random()*24)
   const unlockHints:Partial<Record<Tool,string>>={'Mail box':useMailboxHint()}
   if(trees.length<2)unlockHints.Fountain='Grow at least 2 trees to unlock Fountain.'
   if(trees.length<3)unlockHints['Light post']='Grow at least 3 trees to unlock the Light post.'
@@ -747,9 +730,6 @@ function GardenView({initial,save,onSwitch}:{
       <div className="clouds far"><Cloud far/><Cloud far/><Cloud far/></div>
       <div className="clouds near">
         <Cloud/><Cloud/>
-        <div className="counter-wind" style={{animationDuration:cloudPeriod+"s"}}>
-          {flowerCount>0 && <FlowerCloud count={flowerCount}/>}
-        </div>
       </div>
     </div>
     <header>

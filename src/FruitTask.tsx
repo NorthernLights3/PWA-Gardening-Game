@@ -67,7 +67,7 @@ export function TaskDialog({fruitType="Apple",basic,flower,task,onSave,onClose,o
   const [draft,setDraft]=useState(task ?? {...initialTask,color:fruitColors[fruitType],title:'',body:''})
   const [blocked,setBlocked]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
-  const heading=basic ? 'Flower (simple task)' : task ? 'Fruit task' : 'New Fruit (grouped task)'
+  const heading=basic ? 'Flower (simple task)' : task ? 'Fruit (grouped task)' : 'New Fruit (grouped task)'
   useLayoutEffect(()=>{dialog.current?.showModal()},[])
   return <dialog ref={dialog} className="task" aria-label={heading} onClose={onClose}
       onClick={event=>{
@@ -90,19 +90,10 @@ export function TaskDialog({fruitType="Apple",basic,flower,task,onSave,onClose,o
         <label>Body
           <textarea rows={4} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/>
         </label>
-        {basic ? <FlowerPicker initial={flower} disabled={!!task}/> : task && <div>
-          <label>Priority
-            <select value={draft.priority} onChange={e=>setDraft({...draft,priority:e.target.value})}>
-              {['Low','Medium','High','Critical'].map(level=><option key={level}>{level}</option>)}
-            </select>
-          </label>
-          <label>Color
-            <input type="color" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
-          </label>
-        </div>}
+        {basic && <FlowerPicker initial={flower} disabled={!!task}/>}
         <div>
           <button type="button" onClick={()=>dialog.current?.close()}>Cancel</button>
-          <button type="submit">Save task</button>
+          <button type="submit">Save</button>
         </div>
         {blocked && <small role="alert">Clear a tile 1–2 tiles from the tree, then complete this task.</small>}
         {onComplete && <button type="button" className="complete" onClick={()=>{

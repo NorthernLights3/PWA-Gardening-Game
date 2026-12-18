@@ -21,22 +21,8 @@ main :is(input,textarea){-webkit-user-select:text;user-select:text}
 .far i:nth-child(2){scale:.42}
 .far i:nth-child(3){scale:.54}
 .near > i:nth-child(2){scale:1.5}
-.counter-wind{position:absolute;inset:0;animation:count-drift linear infinite}
-.near .count-cloud{position:absolute;width:25.5vw;height:6.12vw;--offset:2.5vw;animation:wind-variation ease-in-out infinite alternate}
-.near .flowers{left:68vw}
-.cloud-copy{position:absolute;inset:0}
-.cloud-copy[aria-hidden=true]{translate:-100vw 0}
-.count-cloud i{inset:0;width:100%;height:100%;animation:none}
-.count-cloud strong{
-  opacity:.2;white-space:nowrap;
-  position:absolute;inset:0;z-index:1;display:grid;place-items:center;
-  color:#245571;font:900 clamp(15px,2vw,32px) ui-rounded,system-ui,sans-serif;
-  translate:0 5%
-}
-@keyframes wind-variation{from{translate:calc(-1 * var(--offset)) 0}to{translate:var(--offset) 0}}
-@keyframes count-drift{to{translate:100vw 0}}
 @keyframes drift{to{translate:150vw 0}}
-@media(prefers-reduced-motion:reduce){.clouds i,.counter-wind,.near .count-cloud{animation-play-state:paused}}
+@media(prefers-reduced-motion:reduce){.clouds i{animation-play-state:paused}}
 header,footer,nav,h1,button{display:flex;align-items:center}
 header,footer{position:absolute;z-index:1;gap:14px}
 header{inset:24px 3% auto;pointer-events:none}
@@ -87,8 +73,6 @@ footer{gap:10px}
 }
 @media(max-width:550px){
 .near > i:first-child{scale:1.4}
-.near .count-cloud{width:30vw;height:8vw;--offset:1.25vw}
-.count-cloud strong{font-size:clamp(12px,3.5vw,15px)}
 }
 @media(max-height:500px){
 footer{bottom:2%}
