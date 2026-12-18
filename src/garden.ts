@@ -76,6 +76,7 @@ export function createBoard(){
 
 const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
 const sphere = new T.SphereGeometry(1,10,8).toNonIndexed()
+const grassBlade = new T.OctahedronGeometry(1)
 const leaves = new T.MeshStandardMaterial({
   vertexColors:true,transparent:true,opacity:.8,depthWrite:false,roughness:1,
 })
@@ -155,18 +156,20 @@ function addFountainWater(tile:T.Mesh,id:number){
   tile.userData.flow(0)
 }
 
-const fenceDirections=[
+const directions=[
   {dx:-1,dz:0,bit:1},
   {dx:1,dz:0,bit:2},
   {dx:0,dz:-1,bit:4},
   {dx:0,dz:1,bit:8},
 ]
 
-function fenceLinks(board:string[],id:number){
+function tileLinks(board:string[],id:number){
+  const kind=board[id]
+  if(kind!=='fence' && kind!=='path')return 0
   let links=0
-  for(const {dx,dz,bit} of fenceDirections){
+  for(const {dx,dz,bit} of directions){
     const column=id%7+dx
-    if(column>=0 && column<7 && board[id+dx+7*dz]==='fence')links|=bit
+    if(column>=0 && column<7 && board[id+dx+7*dz]===kind)links|=bit
   }
   return links
 }
@@ -221,16 +224,27 @@ function block(kind:string,id:number,links:number) {
     box('#df9960',x,y,.49,.105,.065,.025,.012)
     box('#995437',.49,y,x,.025,.065,.105,.012)
   }
-  box(wet?'#39c6ec':kind==='path'?'#989ca2':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
+  box(wet?'#39c6ec':['#9ad953','#8ed34b','#a5dc55'][(id*5+Math.floor(id/7))%3],0,-.105,0,.997,.21,.997,.055)
   if(kind==='path'){
+    // Trim only the outer bricks so the mortar joints stay aligned across tiles.
+    const inset=.1
+    const west=links&1 ? 0 : inset
+    const east=links&2 ? 0 : inset
+    const north=links&4 ? 0 : inset
+    const south=links&8 ? 0 : inset
+    box('#989ca2',(west-east)/2,-.014,(north-south)/2,.997-west-east,.04,.997-north-south,.014)
     const stones=['#d9dbde','#eceef0','#bec1c6','#e2e4e7','#cdd0d4']
     for(let row=0;row<4;row++){
       // Half bricks at the edges offset the joints on alternate courses.
       const widths=row%2 ? [.25,.5,.25] : [.5,.5]
+      const back=row===0 ? north : 0
+      const front=row===3 ? south : 0
       let left=-.5
       for(const width of widths){
         const tone=(id*3+row*2+(left+.5)*4)%stones.length
-        box(stones[tone],left+width/2,.009,row*.25-.375,width-.018,.064,.232,.022)
+        const start=left===-.5 ? left+west : left
+        const end=left+width===.5 ? .5-east : left+width
+        box(stones[tone],(start+end)/2,.009,row*.25-.375+(back-front)/2,end-start-.018,.064,.232-back-front,.022)
         left+=width
       }
     }
@@ -257,6 +271,20 @@ function block(kind:string,id:number,links:number) {
       for(const side of [-1,0,1]){
         const length=.05+random()*.035
         ball(side?'#72b641':'#a9db52',x+side*.04,.027+length*.7,z,.02,length,.014,-side*.52)
+      }
+    }
+    for(const {dx,dz,bit} of directions){
+      if(links&bit)continue
+      seed=(id+1)*7919+bit*101
+      for(let i=0;i<5;i++){
+        const along=(i-2)*.18+(random()-.5)*.04
+        const height=.13+random()*.07
+        for(const side of [-1,0,1]){
+          const t=along+side*.025
+          const h=height*(side ? .38 : .5)
+          const blade=shape(grassBlade,side?'#4b9e30':'#bcf34e',0,0,0,.032,h,.025,-side*.46)
+          blade.rotateY(dx ? -Math.PI/2 : 0).translate(dx*.45+Math.abs(dz)*t,h*.85,dz*.45+Math.abs(dx)*t)
+        }
       }
     }
   }else if(kind!=='grass' && !bloom){
@@ -386,7 +414,7 @@ function block(kind:string,id:number,links:number) {
     const horizontal=1|2, vertical=4|8
     const axis=links & vertical ? vertical : horizontal
     const arms=links & horizontal && links & vertical ? links : axis
-    for(const {dx,dz,bit} of fenceDirections){
+    for(const {dx,dz,bit} of directions){
       if(!(arms & bit))continue
       // End unconnected rails inside the last picket.
       const length=links & bit ? .51 : .34
@@ -486,10 +514,10 @@ function block(kind:string,id:number,links:number) {
       if(index<surfaceEnd)continue
       const h=Math.max(0,pos.getY(i))
       let strength=0
-      if(wet) strength=index<surfaceEnd+2 ? .17 : .075
-      else if(index<groundEnd) strength=h*.9
+      if(wet) strength=index<surfaceEnd+2 ? .17 : .03
+      else if(index<groundEnd) strength=h*.28
       else if(foliageStart) strength=treeSway*Math.min(1,h)
-      else if(bloom||kind==='flowers'||Number(kind)>0) strength=h*.24
+      else if(bloom||kind==='flowers'||Number(kind)>0) strength=h*.1
       if(strength) weighted.copy(localWave).multiplyScalar(strength).toArray(sway,vertex*4)
     }
   })
@@ -840,6 +868,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     Object.assign(camera,{left:-w/unit/2,right:w/unit/2,top:h/unit/2,bottom:-h/unit/2})
     camera.updateProjectionMatrix()
     draw()
+    // The initial board is built synchronously before the first resize callback.
+    document.getElementById('garden-loading')?.remove()
   })
   observer.observe(canvas)
   const ray=new T.Raycaster()
@@ -991,8 +1021,8 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     },
     update(board:string[]){
       board.forEach((kind,id)=>{
-        const links=kind==='fence' ? fenceLinks(board,id) : 0
-        if(previous[id]===kind && (kind!=='fence' || links===fenceLinks(previous,id)))return
+        const links=tileLinks(board,id)
+        if(previous[id]===kind && links===tileLinks(previous,id))return
         if(drops.get(id)?.rest)finishDrop(id)
         if(tiles[id]){
           scene.remove(tiles[id])

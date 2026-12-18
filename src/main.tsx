@@ -11,6 +11,7 @@ async function start(){
     root.render(<StrictMode><App {...database}/></StrictMode>)
   }catch(error){
     console.error(error)
+    document.getElementById('garden-loading')?.remove()
     root.render(<main><dialog open>
       <h2>Couldn’t open your garden</h2>
       <p>Check that your browser allows site storage, then try again.</p>
