@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useEffect, useEffectEvent, useRef, useState }
 import { FruitIcon, FruitTask, TaskDialog } from './FruitTask'
 import { matureFlower, plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
 
+const version_number = 0.1
 const fruitLimit=12
 const dailyFlowerLimit=3
 
@@ -743,7 +744,7 @@ function GardenView({initial,save,onSwitch}:{
           help.showModal()
           help.scrollTop=0
         }}>
-          <Icon name="New"/><span>Task Garden</span>
+          <Icon name="New"/><span>Task Garden <small>v{version_number.toFixed(1)}</small></span>
         </button>
       </h1>
       {selection && <ObjectDetails key={selection.id} selection={selection}
