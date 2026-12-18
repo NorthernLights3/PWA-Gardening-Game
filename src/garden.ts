@@ -212,7 +212,15 @@ function block(kind:string,id:number,links:number) {
       }
     }
     if(step<2){
-      ball('#80c23b',0,0,0,.096,.14,.096)
+      const colors:Record<string,string>={
+        Tulip:'#f33260',Rose:'#f53450',Bluebonnet:'#4052df',Lotus:'#ff74ad',
+        Lily:'#fff8ed',Daffodil:'#fff255',Daisy:'#ffffff',Sunflower:'#ffbf05',
+      }
+      const color=colors[species] ?? colors.Sunflower
+      // Cup the young petals in green sepals until the bloom opens.
+      petals(5,'#61ad38',.065,.052,.096,.45,-.048)
+      petals(5,color,step===0?.058:.09,.078,.14,step===0?.08:.38,.06,.3)
+      ball(color,0,.1,0,.08,.123,.08)
     }else if(species==='Tulip'){
       petals(5,'#f33260',.1,.108,.2,.14)
       petals(3,'#ff8196',.045,.095,.18,.08,.035)
@@ -245,13 +253,13 @@ function block(kind:string,id:number,links:number) {
       petals(14,'#ffbf05',.236,.072,.147,1.51)
       ball('#79391e',0,.029,0,.187,.088,.187)
     }
-    const opening=[.56,.8,.42,.73,1][step]
+    const opening=[.84,.9,.76,.88,1][step]
     for(const petal of parts.slice(head)){
       petal.scale(opening,opening,opening)
       if(!wet && species!=='Bluebonnet')petal.rotateX(.42).rotateY(Math.PI/4)
       petal.translate(0,h,0)
     }
-    const size=.32+.17*step
+    const size=.56+.11*step
     for(const part of parts.slice(groundEnd))part.scale(size,size,size)
   }
   const sapling=kind.startsWith('sapling:')

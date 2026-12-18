@@ -1,12 +1,6 @@
 import type { Task } from './database'
 import { useLayoutEffect, useRef, useState } from 'react'
-
-const initialTask = {
-  title: 'Your first task',
-  body: 'Add more tasks. Grow your gartden by ompleting tasks. Be sure to keep your garden looking beautiful. Enjoy!',
-  priority: 'Medium',
-  color: '#ed3038',
-}
+import { initialTask, fruitTaskDetails } from './taskDefaults'
 
 export function Apple({color}:{color:string}){
   return <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -25,7 +19,7 @@ export function FruitTask({saved,index,onSave,onSelect,onComplete}:{
   onSelect:()=>void
   onComplete:(button:HTMLButtonElement)=>boolean
 }){
-  const task=saved ?? (index ? {...initialTask,title:'New task '+(index+1),body:''} : initialTask)
+  const task=fruitTaskDetails(saved,index)
   const [editing,setEditing]=useState(false)
   const fruit=useRef<HTMLButtonElement>(null)
   return <>
@@ -39,7 +33,8 @@ export function FruitTask({saved,index,onSave,onSelect,onComplete}:{
   </>
 }
 
-export function TaskDialog({task,onSave,onClose,onComplete}:{
+export function TaskDialog({basic,task,onSave,onClose,onComplete}:{
+  basic?:boolean
   task?:Task
   onSave:(task:Task)=>void
   onClose:()=>void
@@ -48,7 +43,7 @@ export function TaskDialog({task,onSave,onClose,onComplete}:{
   const [draft,setDraft]=useState(task ?? {...initialTask,title:'',body:''})
   const [blocked,setBlocked]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
-  const heading=task ? 'Fruit task' : 'New task'
+  const heading=basic ? 'Basic Task' : task ? 'Fruit task' : 'New task'
   useLayoutEffect(()=>{dialog.current?.showModal()},[])
   return <dialog ref={dialog} className="task" aria-label={heading} onClose={onClose}
       onClick={event=>{
@@ -63,7 +58,7 @@ export function TaskDialog({task,onSave,onClose,onComplete}:{
         onSave(next)
         dialog.current?.close()
       }}>
-        <h2><Apple color={draft.color}/>{heading}</h2>
+        <h2>{!basic && <Apple color={draft.color}/>}{heading}</h2>
         <label>Title
           <input required pattern=".*\S.*" value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/>
         </label>
@@ -76,9 +71,9 @@ export function TaskDialog({task,onSave,onClose,onComplete}:{
               {['Low','Medium','High','Critical'].map(level=><option key={level}>{level}</option>)}
             </select>
           </label>
-          <label>Color
+          {!basic && <label>Color
             <input type="color" value={draft.color} onChange={e=>setDraft({...draft,color:e.target.value})}/>
-          </label>
+          </label>}
         </div>
         <div>
           <button type="button" onClick={()=>dialog.current?.close()}>Cancel</button>

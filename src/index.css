@@ -40,7 +40,7 @@ main :is(input,textarea){-webkit-user-select:text;user-select:text}
 header,footer,nav,h1,button{display:flex;align-items:center}
 header,footer{position:absolute;z-index:1;gap:14px}
 header{inset:24px 3% auto;pointer-events:none}
-button,h1,nav,#decoration-tools,dialog,output{background:#fffbed;border:3px solid white;border-radius:28px;box-shadow:0 4px 0 #acc9bb,0 8px 16px #326a8324;color:inherit}
+button,h1,nav,#new-tools,#decoration-tools,dialog,output{background:#fffbed;border:3px solid white;border-radius:28px;box-shadow:0 4px 0 #acc9bb,0 8px 16px #326a8324;color:inherit}
 button{font:inherit;cursor:pointer;justify-content:center;width:54px;height:54px;pointer-events:auto;touch-action:manipulation}
 button:hover:enabled{background:#fff4bd}
 button:active:enabled{transform:translateY(2px)}
@@ -55,10 +55,12 @@ nav{padding:7px;gap:4px}
 nav button{flex-direction:column;width:76px;height:73px;font-size:14px;border-radius:18px;box-shadow:none;border-color:transparent;gap:3px;background:transparent}
 nav svg{width:39px;height:39px}
 nav .decorations{width:8.5em}
-.decorations[aria-expanded=true]{background:#edf3df}
-#decoration-tools{position:absolute;bottom:calc(100% + 12px);left:50%;translate:-50%;padding:5px}
+nav button[aria-expanded=true]{background:#edf3df}
+#new-tools,#decoration-tools{position:absolute;bottom:calc(100% + 12px);left:50%;translate:-50%;padding:5px}
 #decoration-tools:not([hidden]){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(96vw,480px)}
-#decoration-tools button{width:100%;height:auto;min-height:5.5em;padding:2px;line-height:1.1}
+#new-tools:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);width:min(96vw,360px)}
+footer:has(#new-tools:not([hidden])) output{bottom:calc(100% + 5.5em + 40px)}
+#new-tools button,#decoration-tools button{width:100%;height:auto;min-height:5.5em;padding:2px;line-height:1.1}
 #decoration-tools svg{flex:none}
 nav button[data-active=true],nav button[aria-pressed=true]{background:#ffdf72;border-color:#efae38;box-shadow:inset 0 3px #fff3af}
 output{position:absolute;bottom:calc(100% + 14px);left:50%;translate:-50%;width:max-content;max-width:95vw;text-align:center;padding:7px 16px;font-size:14px}
@@ -94,6 +96,14 @@ nav button{height:48px;gap:0;font-size:10px}
 header h1{font-size:14px}
 }
 
+.object-details{
+  position:absolute;top:calc(100% + 4px);left:50%;translate:-50%;
+  display:grid;gap:2px;width:max-content;max-width:min(360px,calc(100vw - 156px));
+  padding:7px 14px;border:2px solid white;border-radius:18px;
+  background:#fffbedf2;box-shadow:0 3px 8px #194c5f26;text-align:center;font-size:13px;
+}
+.object-details strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.object-details span{color:#52694d}
 .garden-counts{
   position:absolute;top:100%;left:23px;display:flex;flex-direction:column;gap:4px;
   color:whitesmoke;font-size:15px;font-weight:800;text-shadow:0 2px 4px #194c5f;

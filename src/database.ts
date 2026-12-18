@@ -2,6 +2,7 @@ import { createBoard } from './garden'
 
 export type Task = {title:string, body:string, priority:string, color:string}
 export type GardenSave = {
+  groupNames?:Record<number,string>
   manualFlowers?:{day:string,count:number}
   board:string[]
   previousBoard:string[] | null
