@@ -744,7 +744,7 @@ function GardenView({initial,save,onSwitch}:{
           help.showModal()
           help.scrollTop=0
         }}>
-          <Icon name="New"/><span>Task Garden <small>v{version_number.toFixed(1)}</small></span>
+          <Icon name="New"/><span>Task Garden <small>v{version_number}</small></span>
         </button>
       </h1>
       {selection && <ObjectDetails key={selection.id} selection={selection}
