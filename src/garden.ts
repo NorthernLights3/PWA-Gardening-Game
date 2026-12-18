@@ -6,7 +6,7 @@ export const tools = ['New','Grass','Path','Pond','Flower','Fence','Fountain','W
 export type Tool = typeof tools[number]
 export const stages = ['Seed','Sprout','Seedling','Bud','Sunflower']
 export function isTree(kind:string){
-  return ['tree','apple','pink'].includes(kind)
+  return ['tree','apple','pink','palm','pink-palm'].includes(kind)
 }
 
 const landFlowers=['Sunflower','Tulip','Daffodil','Rose','Daisy','Bluebonnet','Lily']
@@ -21,6 +21,10 @@ export function plantFlower(tile:string,choice?:string){
   return 'flower:'+Date.now()+':'+species
 }
 
+export function matureFlower(tile:string){
+  return tile.startsWith('flower:') ? tile.split(':').with(1,'mature').join(':') : tile
+}
+
 // Existing saplings finish their original growth cycle.
 const growthSteps=8
 export function plantGrowth(kind:string,now:number){
@@ -30,7 +34,7 @@ export function plantGrowth(kind:string,now:number){
   const interval=(tree?3:1)*3600000
   const steps=tree?growthSteps:4
   const planted=Number(time)
-  const step=Math.min(steps,Math.max(0,Math.floor((now-planted)/interval)))
+  const step=!tree && time==='mature' ? steps : Math.min(steps,Math.max(0,Math.floor((now-planted)/interval)))
   return {
     tile:tree ? (step===steps?'tree':'sapling:'+step) : 'flower:'+species+':'+step+(kind.endsWith(':pond') ? ':pond' : ''),
     next:step===steps ? Infinity : planted+(step+1)*interval,
@@ -148,6 +152,25 @@ function fenceLinks(board:string[],id:number){
   }
   return links
 }
+
+// Shape a folded, notched blade along a parabolic arch.
+function palmFrond(length:number,rise:number,drop:number){
+  const blade=new T.SphereGeometry(1,8,24)
+  const pos=blade.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const t=(1-pos.getY(i))/2
+    const notch=Math.floor(i/9)%3===1 && t>.22 ? .46 : 1
+    const width=pos.getX(i)*notch
+    const y=rise*t-drop*t*t-.095*Math.abs(width)+.034*pos.getZ(i)
+    pos.setXYZ(i,width*.18,y,length*t+.09*Math.abs(width))
+  }
+  blade.computeVertexNormals()
+  return blade.toNonIndexed()
+}
+const lowerFrond=palmFrond(1.04,1.16,1.56)
+const upperFrond=palmFrond(.78,1.45,1.25)
+const trunkRing=new T.CylinderGeometry(.84,1,.17,9).toNonIndexed()
+const palmHeight=1.68
 
 function block(kind:string,id:number,links:number) {
   const parts:T.BufferGeometry[]=[]
@@ -278,7 +301,26 @@ function block(kind:string,id:number,links:number) {
     for(const part of parts.slice(groundEnd))part.scale(size,size,size)
   }
   const sapling=kind.startsWith('sapling:')
-  if(isTree(kind) || sapling){
+  const palm=kind==='palm' || kind==='pink-palm'
+  if(palm){
+    // Overlapping rings taper along a bowed trunk, returning to the tile center at the crown.
+    for(let i=0;i<12;i++){
+      const t=(i+.5)/12
+      const radius=.164-.067*t
+      const x=-.21*Math.sin(Math.PI*t)
+      const lean=.37*Math.cos(Math.PI*t)
+      shape(trunkRing,i%2 ? '#bd7740' : '#d39151',x,palmHeight*t,0,radius,1,radius,lean)
+    }
+    foliageStart=parts.length
+    const colors=kind==='pink-palm' ? ['#e65893','#ff85ac','#ffa8c9','#ffcedc']
+      : ['#168650','#2eac56','#65c638','#9cda43']
+    for(let i=0;i<7;i++){
+      const angle=i*2*Math.PI/7+id*.71
+      shape(lowerFrond,colors[i%2],0,palmHeight,0).rotateY(angle)
+      shape(upperFrond,colors[2+i%2],0,palmHeight,0).rotateY(angle+Math.PI/7)
+    }
+    ball(colors[1],0,palmHeight,0,.2,.14,.2)
+  }else if(isTree(kind) || sapling){
     const pink=kind==='pink'
     box('#97522e',0,.51,0,.27,1.02,.27)
     foliageStart=parts.length
@@ -512,6 +554,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
   pear.computeVertexNormals()
   const lemon=sphere.clone().scale(1.32,.82,.85).rotateZ(.35)
   const coconut=sphere.clone().scale(.94,1.14,.94)
+  const stemMaterial=new T.MeshStandardMaterial({color:0x779338})
   const fruitMeshes=new Map<HTMLButtonElement,T.Mesh<typeof sphere,T.MeshStandardMaterial>>()
   let labels:NodeListOf<HTMLElement>
   function syncFruits(){
@@ -530,6 +573,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
         const shape=type==='Pear' ? pear : type==='Lemon' ? lemon : type==='Coconut' ? coconut : sphere
         mesh=new T.Mesh(shape,new T.MeshStandardMaterial({roughness:.55,transparent:true,opacity:.94}))
         // Draw after translucent leaves so even the far side stays readable.
+        if(type==='Coconut')mesh.add(new T.Mesh(sphere,stemMaterial))
         mesh.renderOrder=5
         fruitMeshes.set(button,mesh)
         scene.add(mesh)
@@ -541,11 +585,21 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       // A stable spiral around the crown keeps existing fruit in place as new tasks arrive.
       const index=Number(button.dataset.index)
       const azimuth=Math.PI/4+index*Math.PI*(3-Math.sqrt(5))
-      const height=1.14+((index*3+2)%7)*.122
-      const distance=height<1.5 ? .73 : Math.sqrt(.66**2-(height-1.55)**2)
+      const palm=button.dataset.fruit==='Coconut'
+      const height=palm ? palmHeight-.12-(index%3)*.18 : 1.14+((index*3+2)%7)*.122
+      const distance=palm ? .32+(index%3)*.08 : height<1.5 ? .73 : Math.sqrt(.66**2-(height-1.55)**2)
       mesh.position.set(Math.sin(azimuth)*distance,height,Math.cos(azimuth)*distance)
       mesh.userData.anchor=mesh.position.clone()
-      mesh.scale.setScalar(Math.min(.105,.35/Math.sqrt(Number(canopy.dataset.count))))
+      const radius=Math.min(.105,.35/Math.sqrt(Number(canopy.dataset.count)))
+      mesh.scale.setScalar(radius)
+      if(palm){
+        // The stalk is local to the fruit, pointing back to the base of the fronds.
+        const stem=mesh.children[0]
+        const direction=new T.Vector3(0,palmHeight,0).sub(mesh.position)
+        stem.position.copy(direction).multiplyScalar(.5/radius)
+        stem.scale.set(.24,direction.length()*.55/radius,.24)
+        stem.quaternion.setFromUnitVectors(stem.up,direction.normalize())
+      }
     })
     draw()
   }
@@ -569,6 +623,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     if(!candidates.length)return
     const landing=candidates[Math.floor(Math.random()*candidates.length)]
     fruitMeshes.delete(button)
+    fruit.clear()
     const finish=tiles[landing].position.clone()
     finish.y=.08
     drops.set(landing,{fruit,start:fruit.position.clone(),finish,time:performance.now()})
@@ -699,6 +754,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       center.set(0,1.32,0).applyMatrix4(tile.userData.crown).add(tile.position)
       center.x+=bend
       center.z+=bend*.38
+      if(mesh.children.length)mesh.setRotationFromMatrix(tile.userData.crown)
       mesh.position.copy(mesh.userData.anchor)
         .applyMatrix4(tile.userData.crown).add(tile.position)
       mesh.position.x+=bend
@@ -914,6 +970,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
       pear.dispose()
       lemon.dispose()
       coconut.dispose()
+      stemMaterial.dispose()
       fruitMeshes.forEach(mesh=>mesh.material.dispose())
       cancelAnimationFrame(frame)
       document.removeEventListener('pointerdown',beforePress,true)

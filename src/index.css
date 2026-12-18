@@ -107,13 +107,6 @@ button.object-details{height:auto;padding-inline:26px;grid-template-columns:minm
 .object-details svg{position:absolute;right:8px;width:14px;height:14px}
 .object-details strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .object-details span{color:#52694d}
-.garden-counts{
-  position:absolute;top:100%;left:23px;display:flex;flex-direction:column;gap:4px;
-  color:whitesmoke;font-size:15px;font-weight:800;text-shadow:0 2px 4px #194c5f;
-}
-@media(max-width:730px),(max-height:700px){
-  .garden-counts{left:11px;font-size:13px}
-}
 header{padding:8px 10px;gap:8px;top:12px}
 header h1,header .action,header .action:hover:enabled{background:transparent;color:whitesmoke;text-shadow:0 2px 4px rgba(25,76,95,.9)}
 header h1 button,header h1 button:hover:enabled{background:transparent;border:0;box-shadow:none;width:auto;height:44px;padding:0;gap:inherit;letter-spacing:inherit;text-shadow:inherit}
@@ -239,3 +232,10 @@ canvas,button.fruit{touch-action:none}
 
 .task form>.preview-picker{display:block}
 #group-title~.preview-picker [role=radiogroup]{max-height:min(34dvh,158px)}
+
+#clear-title{overflow-wrap:anywhere}
+
+.task button.fixed-choice{
+  justify-content:flex-start;gap:10px;padding:5px 10px;cursor:not-allowed;
+  background:#eef0e9;color:#647161;border:2px solid #cddfc3;border-radius:12px;box-shadow:none;
+}

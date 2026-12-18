@@ -61,7 +61,12 @@ function Bloom({name}:{name:string}){
   return <svg viewBox="0 0 32 32" aria-hidden="true">{head()}</svg>
 }
 
-export function FlowerPicker({initial}:{initial?:string}){
+export function FlowerPicker({initial,disabled}:{initial?:string,disabled?:boolean}){
+  if(disabled)return <label className="preview-picker">Flower
+    <button className="fixed-choice" type="button" disabled>
+      {initial && <Bloom name={initial}/>}{initial}
+    </button>
+  </label>
   const options=initial && !taskFlowers.includes(initial) ? [initial,...taskFlowers] : taskFlowers
   return <PreviewPicker label="Flower" initial={initial ?? options[0]} options={options}
     preview={name=><Bloom name={name}/>}/>
