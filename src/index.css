@@ -22,9 +22,7 @@ main :is(input,textarea){-webkit-user-select:text;user-select:text}
 .far i:nth-child(3){scale:.54}
 .near > i:nth-child(2){scale:1.5}
 .counter-wind{position:absolute;inset:0;animation:count-drift linear infinite}
-.near .count-cloud{position:absolute;top:74%;width:25.5vw;height:6.12vw;--offset:2.5vw;animation:wind-variation ease-in-out infinite alternate}
-.near .tasks{left:2vw}
-.near .trees{top:23%;left:2vw}
+.near .count-cloud{position:absolute;width:25.5vw;height:6.12vw;--offset:2.5vw;animation:wind-variation ease-in-out infinite alternate}
 .near .flowers{left:68vw}
 .cloud-copy{position:absolute;inset:0}
 .cloud-copy[aria-hidden=true]{translate:-100vw 0}
@@ -70,6 +68,11 @@ dialog{width:min(90%,380px);padding:24px;line-height:1.5}
 dialog::backdrop{background:#14415666}
 h2{margin:0}
 dialog button{background:#ffdf72;width:100%}
+.help-tabs{display:flex;gap:6px;margin-top:16px;padding:4px;background:#e4ecdc;border-radius:24px}
+.help-tabs button{height:auto;min-height:40px;padding:6px;border:0;box-shadow:none;background:transparent}
+.help-tabs button[aria-selected=true]{background:#ffdf72;box-shadow:0 2px 0 #acc9bb}
+#help-panel-1 ul{padding-left:1.4em}
+#help-panel-1 li+li{margin-top:8px}
 @media(max-width:730px),(max-height:700px){
 header{top:15px;gap:8px}
 button{width:43px;height:43px}
@@ -82,8 +85,7 @@ footer{gap:10px}
 }
 @media(max-width:550px){
 .near > i:first-child{scale:1.4}
-.near .trees{left:35vw}
-.near .count-cloud{top:21%;width:30vw;height:8vw;--offset:1.25vw}
+.near .count-cloud{width:30vw;height:8vw;--offset:1.25vw}
 .count-cloud strong{font-size:clamp(12px,3.5vw,15px)}
 }
 @media(max-height:500px){
@@ -92,6 +94,13 @@ nav button{height:48px;gap:0;font-size:10px}
 header h1{font-size:14px}
 }
 
+.garden-counts{
+  position:absolute;top:100%;left:23px;display:flex;flex-direction:column;gap:4px;
+  color:whitesmoke;font-size:15px;font-weight:800;text-shadow:0 2px 4px #194c5f;
+}
+@media(max-width:730px),(max-height:700px){
+  .garden-counts{left:11px;font-size:13px}
+}
 header{padding:8px 10px;gap:8px;top:12px}
 header h1,header .action,header .action:hover:enabled{background:transparent;color:whitesmoke;text-shadow:0 2px 4px rgba(25,76,95,.9)}
 header h1 button,header h1 button:hover:enabled{background:transparent;border:0;box-shadow:none;width:auto;height:44px;padding:0;gap:inherit;letter-spacing:inherit;text-shadow:inherit}
@@ -178,8 +187,6 @@ button.fruit,button.fruit:hover{
 }
 .task button.complete{background:#b6e783}
 
-.count-cloud:is(.tasks,.trees) strong{font-size:min(1.65vw + 2px,32px)}
-@media(max-width:550px){.count-cloud:is(.tasks,.trees) strong{font-size:3vw}}
 output .retry{width:auto;height:auto;background:none;border:0;box-shadow:none}
 canvas,button.fruit{touch-action:none}
 @media(max-width:350px){footer{gap:4px}}

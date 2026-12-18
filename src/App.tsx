@@ -189,22 +189,17 @@ function Cloud({far=false}:{far?:boolean}){
   return <i style={style}/>
 }
 
-function CountCloud({count,label}:{count:number,label:'tasks'|'trees'|'flowers'}){
-  const text={
-    tasks: 'fruits',
-    trees: 'trees',
-    flowers: 'flowers',
-  }[label]
-  // Vary local speed without letting the labels overtake each other.
+function FlowerCloud({count}:{count:number}){
   const [motion]=useState(()=>({
+    top:(41+Math.random()*18)+"%",
     animationDuration:(6+Math.random()*6)+'s',
     animationDelay:(-Math.random()*24)+'s',
   }))
-  return <div className={'count-cloud '+label} role="status" style={motion}>
+  return <div className="count-cloud flowers" role="status" style={motion}>
     {[0,1].map(copy=>
       <div key={copy} className="cloud-copy" aria-hidden={copy===1}>
         <i/>
-        {count>1 && <strong>{count} {text}</strong>}
+        {count>1 && <strong>{count} flowers</strong>}
       </div>
     )}
   </div>
@@ -294,6 +289,7 @@ function GardenView({initial,save,onSwitch}:{
   save?:(data:GardenSave)=>Promise<void>
   onSwitch:(snapshot:GardenSave)=>void
 }){
+  const [helpTab,setHelpTab]=useState(0)
   const [switching,setSwitching]=useState(false)
   const [savedBoard,setBoard]=useState(initial.board)
   const [slots,setSlots]=useState(initial.slots)
@@ -558,9 +554,7 @@ function GardenView({initial,save,onSwitch}:{
       <div className="clouds near">
         <Cloud/><Cloud/>
         <div className="counter-wind" style={{animationDuration:cloudPeriod+"s"}}>
-          <CountCloud count={taskCount} label="tasks"/>
-          <CountCloud count={trees.length} label="trees"/>
-          {flowerCount>0 && <CountCloud count={flowerCount} label="flowers"/>}
+          {flowerCount>0 && <FlowerCloud count={flowerCount}/>}
         </div>
       </div>
     </div>
@@ -575,6 +569,10 @@ function GardenView({initial,save,onSwitch}:{
           <Icon name="New"/><span>Task Garden</span>
         </button>
       </h1>
+      <div className="garden-counts" role="status">
+        <span>{taskCount} {taskCount===1 ? 'fruit' : 'fruits'}</span>
+        <span>{trees.length} {trees.length===1 ? 'tree' : 'trees'}</span>
+      </div>
       <Weekday day={localDay} onChange={ground=>game.current?.setGroundView(ground)}/>
       <AppActions tell={tell}/>
     </header>
@@ -651,7 +649,7 @@ function GardenView({initial,save,onSwitch}:{
         <button onClick={resetGarden}>Reset garden</button>
       </div>
     </dialog>
-    <dialog ref={dialog} onCancel={event=>{if(switching)event.preventDefault()}}
+    <dialog ref={dialog} aria-labelledby="help-title" onClose={()=>setHelpTab(0)} onCancel={event=>{if(switching)event.preventDefault()}}
       onClick={event=>{
         const help=event.currentTarget
         if(switching || event.target!==help)return
@@ -659,11 +657,32 @@ function GardenView({initial,save,onSwitch}:{
         const {clientX:x,clientY:y}=event
         if(x<left || x>=right || y<top || y>=bottom)help.close()
       }}>
-      <h2 tabIndex={-1}>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
-      <p>{save ? 'Your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
-      <p>Tap New and save a task to add a fruit. Each tree holds up to five fruits. Its leaves turn pink when full. While a tree is pink, choose Tree and tap grass to plant another tree. If you have several trees, tap a tree first. Tap an apple to edit its task. Choose Complete to drop the fruit 1–2 tiles away. Grass grows a random flower and water grows a lotus. Flowers grow every hour and bloom fully after four hours, even while you’re away.</p>
-      <p>Open Decorations to choose Grass, Path, Pond, Flower, Fence, Fountain, Wind Gauge, Light post, Mail box or Clear. Fountain requires at least two trees, and Light post requires at least three. Grow at least 2 flowers to unlock the Wind Gauge. Mail box unlocks after 14 days from installation or the first detected standalone launch. Flower lets you plant up to three flowers per day on grass or in empty ponds. Tap Decorations again to deselect the active decoration.</p>
-      <p>If no trees remain, tap grass with no tool selected to replace one. Use Grass to turn paths and empty ponds back into lawn. Use Clear to remove plants and decorations. Drag with two fingers to move the garden in any direction. Use the arrows to rotate it. Spread two fingers on the garden to zoom in or pinch to zoom out. Double-tap or double-click the garden or sky to reset zoom and position.</p>
+      <h2 id="help-title" tabIndex={-1}>{save ? 'Grow your garden' : 'Sample Garden'}</h2>
+      <div className="help-tabs" role="tablist" aria-label="Garden help">
+        {['Overview','How to use'].map((label,index)=>
+          <button key={label} role="tab" id={`help-tab-${index}`} aria-controls={`help-panel-${index}`}
+            aria-selected={helpTab===index} tabIndex={helpTab===index ? 0 : -1}
+            onClick={()=>setHelpTab(index)}
+            onKeyDown={event=>{
+              if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+              event.preventDefault()
+              const next=event.key==='Home' ? 0 : event.key==='End' ? 1 : 1-index
+              setHelpTab(next)
+              dialog.current?.querySelector<HTMLButtonElement>(`#help-tab-${next}`)?.focus()
+            }}>{label}</button>
+        )}
+      </div>
+      <div role="tabpanel" id="help-panel-0" aria-labelledby="help-tab-0" hidden={helpTab!==0} tabIndex={0}>
+        <p>I hope you enjoy a new way to track your tasks/notes while tending to your virtual garden!</p>
+        <p>{save ? 'Note that your garden saves on this device.' : 'Your garden is saved. Changes to this sample are temporary.'}</p>
+      </div>
+      <div role="tabpanel" id="help-panel-1" aria-labelledby="help-tab-1" hidden={helpTab!==1} tabIndex={0}>
+        <ul>
+          <li>A flower represents a standalone task.</li>
+          <li>A fruit represents a grouped task.</li>
+          <li>A tree represents a group of tasks.</li>
+        </ul>
+      </div>
       <p><button disabled={switching} onClick={async()=>{
         if(save){
           setSwitching(true)
