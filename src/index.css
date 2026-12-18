@@ -133,6 +133,16 @@ header h1{font-size:16px}
 }
 
 nav button:disabled,nav button[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.plant-label{
+  position:absolute;left:0;top:0;translate:-50% calc(-100% - 8px);pointer-events:none;
+  max-width:min(22ch,48vw);overflow-wrap:anywhere;text-align:center;
+  padding:3px 8px;border-radius:10px;background:#fffbed;filter:drop-shadow(0 2px 3px #194c5f40);
+  font-size:clamp(11px,1.3vw,14px);line-height:1.2;
+}
+.plant-label::after{
+  content:"";position:absolute;top:calc(100% - 1px);left:50%;translate:-50% 0;
+  width:12px;height:7px;background:inherit;clip-path:polygon(0 0,100% 0,50% 100%);
+}
 .canopy{
   position:absolute;left:0;top:0;pointer-events:none
 }
@@ -146,6 +156,8 @@ button.fruit,button.fruit:hover{
 .task form{gap:16px}
 .task h2,.task form>div{display:flex;align-items:center;gap:12px}
 .task label{flex:1}
+.task form>.group-actions{display:grid;grid-template-columns:1fr 1fr}
+.task .group-actions button:last-child{grid-column:1/-1;background:#edf3df}
 .task input,.task textarea,.task select{
   width:100%;margin:0;border:2px solid #cddfc3;border-radius:12px;
   background:white;font:500 16px/1.4 system-ui;color:inherit;padding:9px

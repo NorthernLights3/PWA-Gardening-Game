@@ -430,7 +430,7 @@ function block(kind:string,id:number,links:number) {
       geometry.computeBoundingSphere()
     }
   }
-  if(bloom)mesh.userData.plantStart=first
+  if(bloom || foliageStart)mesh.userData.plantStart=first
   mesh.userData.wave=wave
   mesh.userData.id=id
   return mesh
@@ -488,7 +488,9 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     draw()
   }
   const fruitMeshes=new Map<HTMLButtonElement,T.Mesh<typeof sphere,T.MeshStandardMaterial>>()
+  let labels:NodeListOf<HTMLElement>
   function syncFruits(){
+    labels=canvas.parentElement!.querySelectorAll<HTMLElement>('.plant-label')
     const buttons=canvas.parentElement!.querySelectorAll<HTMLButtonElement>('.fruit')
     for(const [button,mesh] of fruitMeshes){
       if(button.isConnected)continue
@@ -613,6 +615,30 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     }
     transition(start)
   }
+  const projection=new T.Matrix4()
+  function positionLabels(width:number,height:number){
+    if(!labels?.length)return
+    // Project the plant silhouette, excluding the ground, with the same wind as the shader.
+    const m=projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements
+    labels.forEach(label=>{
+      const tile=tiles[Number(label.dataset.plant)]
+      if(!tile || tile.userData.plantStart===undefined)return
+      const {position,sway}=tile.geometry.attributes
+      let left=Infinity,right=-Infinity,top=-Infinity
+      for(let i=tile.userData.plantStart;i<position.count;i++){
+        const bend=wind.x*sway.getX(i)+wind.y*sway.getY(i)+wind.z*sway.getZ(i)+wind.w*sway.getW(i)
+        const x=position.getX(i)+bend, y=position.getY(i), z=position.getZ(i)+bend*.38
+        const px=m[0]*x+m[4]*y+m[8]*z
+        left=Math.min(left,px)
+        right=Math.max(right,px)
+        top=Math.max(top,m[1]*x+m[5]*y+m[9]*z)
+      }
+      const origin=tile.position.clone().applyMatrix4(projection)
+      const x=(1+origin.x+(left+right)/2)*width/2
+      const y=(1-origin.y-top)*height/2
+      label.style.transform=`translate3d(${x}px,${y}px,0)`
+    })
+  }
   function draw(){
     animateGrowth()
     const focus=T.MathUtils.lerp(.25,.78,view)
@@ -634,6 +660,7 @@ export function garden(canvas:HTMLCanvasElement,act:(id:number|null)=>void){
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     const {clientWidth,clientHeight,offsetLeft,offsetTop} = canvas
+    positionLabels(clientWidth,clientHeight)
     const unit = clientWidth * camera.zoom / (camera.right - camera.left)
     // Only the touch targets follow the camera projection.
     fruitMeshes.forEach((mesh,button)=>{
