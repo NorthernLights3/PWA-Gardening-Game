@@ -7,7 +7,7 @@ import { useLayoutEffect, useMemo, useEffect, useEffectEvent, useRef, useState }
 import { FruitIcon, FruitTask, TaskDialog } from './FruitTask'
 import { matureFlower, plantGrowth, plantFlower, isTree, garden, createBoard, stages, tools, type Tool } from './garden'
 
-const version_number = 0.1
+const version_number = 0.15
 const fruitLimit=12
 const dailyFlowerLimit=3
 
