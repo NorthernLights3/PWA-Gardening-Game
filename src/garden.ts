@@ -11,6 +11,24 @@ export function isTree(kind:string){
 
 const landFlowers=['Sunflower','Tulip','Daffodil','Rose','Daisy','Bluebonnet','Lily']
 export const taskFlowers=['Sunflower','Tulip','Daffodil','Daisy','Poppy','Rose','Chives','Blue Bonnet']
+// Dimensions are in the picker's 32-unit viewBox.
+type PetalRing=[count:number,color:string,width:number,length:number,offset:number]
+type BloomDesign={rings:PetalRing[],center?:[radius:number,color:string]}
+export const bloomDesigns:Record<string,BloomDesign>={
+  Sunflower:{rings:[[14,'#ffbf05',3,6,9]],center:[8,'#79391e']},
+  Daisy:{rings:[[12,'white',2,7,8]],center:[5,'#ffb81c']},
+  Lily:{rings:[[6,'white',6,7,8]],center:[5,'#ffb81c']},
+  Daffodil:{rings:[[6,'#ffe844',5,8,7],[8,'#ffa51c',3,4,4]],center:[4,'#d9640b']},
+  Poppy:{rings:[[4,'#e82c18',9,8,7],[4,'#ff5934',6,5,5]],center:[5,'#382538']},
+  Rose:{rings:[[7,'#bd143b',7,7,8],[5,'#f53659',5,6,5]]},
+  Chives:{rings:[[11,'#9041b5',3,5,10],[9,'#c182ed',3,5,6],[5,'#edd0ff',2,3,2]]},
+  Lotus:{rings:[[9,'#ff74ad',4,8,7],[7,'#ffc2de',3,6,4]]},
+}
+export const bluebonnetColors=['#eef1ff','#97abff','#6178f7','#4052df','#3245ba']
+export function flowerSpecies(name:string){
+  return name==='Daffefil' ? 'Daffodil' : name==='Blue Bonnet' ? 'Bluebonnet' : name
+}
+
 export function plantFlower(tile:string,choice?:string){
   if(choice){
     const planted=tile.startsWith('flower:') ? tile.split(':')[1] : Date.now()
@@ -194,7 +212,7 @@ function block(kind:string,id:number,links:number) {
   }
   const bloom=kind.startsWith('flower:')
   const name=bloom ? kind.split(':')[1] : ''
-  const species=name==='Daffefil' ? 'Daffodil' : name==='Blue Bonnet' ? 'Bluebonnet' : name
+  const species=flowerSpecies(name)
   const wet=kind==='pond'||species==='Lotus'||kind.endsWith(':pond')
   box('#b97143',0,-.38,0,.995,.53,.995,.07)
   for(let i=0;i<3;i++){
@@ -242,59 +260,61 @@ function block(kind:string,id:number,links:number) {
       }
     }
     if(step<2){
-      const colors:Record<string,string>={
-        Poppy:'#ff482d',Chives:'#c182ed',Tulip:'#f33260',Rose:'#f53450',Bluebonnet:'#4052df',Lotus:'#ff74ad',
-        Lily:'#fff8ed',Daffodil:'#fff255',Daisy:'#ffffff',Sunflower:'#ffbf05',
-      }
-      const color=colors[species] ?? colors.Sunflower
+      const color=species==='Tulip' ? '#f33260' : species==='Bluebonnet' ? bluebonnetColors[3]
+        : (bloomDesigns[species] ?? bloomDesigns.Sunflower).rings[0][1]
       // Cup the young petals in green sepals until the bloom opens.
       petals(5,'#61ad38',.065,.052,.096,.45,-.048)
       petals(5,color,step===0?.058:.09,.078,.14,step===0?.08:.38,.06,.3)
       ball(color,0,.1,0,.08,.123,.08)
     }else if(species==='Tulip'){
-      petals(5,'#f33260',.1,.108,.2,.14)
-      petals(3,'#ff8196',.045,.095,.18,.08,.035)
-    }else if(species==='Rose'){
-      petals(7,'#c3173b',.145,.11,.15,.9)
-      petals(5,'#f53450',.092,.087,.15,.46,.075,.4)
-      petals(3,'#ff7373',.038,.058,.11,.1,.13)
+      // Taper the tips and flare them away from the rounded cup.
+      ball('#f33260',0,0,0,.19,.17,.19)
+      for(let i=0;i<6;i++){
+        const petal=ball(i%2?'#ff8196':'#f33260',0,0,0,.07,.22,.15)
+        const pos=petal.attributes.position
+        for(let v=0;v<pos.count;v++){
+          const t=pos.getY(v)/.22
+          pos.setX(v,pos.getX(v)+.145+.065*t)
+          pos.setZ(v,pos.getZ(v)*(1-.75*t))
+        }
+        petal.computeVertexNormals()
+        petal.rotateY(i*Math.PI/3)
+      }
     }else if(species==='Bluebonnet'){
-      for(let i=0;i<5;i++){
-        petals(5,i===4?'#fffef9':i===3?'#8ca8ff':'#4052df',.105-i*.017,.079-i*.008,.087,.7,i*.098,i*.6)
-      }
-    }else if(species==='Lotus'){
-      petals(9,'#ff74ad',.18,.08,.19,1.26)
-      petals(7,'#ffc2de',.11,.069,.165,.75,.04,.3)
-      ball('#ffbf29',0,.115,0,.088)
-    }else if(species==='Lily'){
-      petals(6,'#fff8ed',.155,.085,.217,1.02)
-      for(let i=0;i<5;i++){
-        ball('#f5b236',.057,.08,0,.012,.108,.012,-.3).rotateY(i*1.257)
-        ball('#bc531b',.087,.185,0,.024).rotateY(i*1.257)
-      }
-    }else if(species==='Daffodil'){
-      petals(6,'#fff255',.151,.09,.156,1.47)
-      petals(8,'#ff9f10',.085,.046,.107,.25,.086)
-      ball('#e87112',0,.077,0,.069)
-    }else if(species==='Poppy'){
-      petals(4,'#ec301c',.14,.16,.18,1.16)
-      petals(4,'#ff5634',.103,.123,.14,1.02,.035,Math.PI/4)
-      ball('#362335',0,.11,0,.081,.048,.081)
-    }else if(species==='Chives'){
-      petals(11,'#9846bd',.13,.051,.093,1.45)
-      petals(9,'#c182ed',.104,.054,.094,.87,.084,.3)
-      petals(5,'#e7afff',.047,.049,.08,.36,.14)
-    }else if(species==='Daisy'){
-      petals(12,'#ffffff',.161,.051,.122,1.48)
-      ball('#ffba0d',0,.034,0,.099,.067,.099)
+      ball('#468446',0,.18,0,.023,.24,.023)
+      bluebonnetColors.forEach((color,i)=>{
+        const scale=.45+i*.14
+        for(const side of [-1,1]){
+          ball(color,side*.094*scale,.39-i*.095,0,.13*scale,.064*scale,.095*scale,side*.35)
+            .rotateY(Math.PI/4)
+        }
+      })
     }else{
-      petals(14,'#ffbf05',.236,.072,.147,1.51)
-      ball('#79391e',0,.029,0,.187,.088,.187)
+      const {rings,center}=bloomDesigns[species] ?? bloomDesigns.Sunflower
+      const unit=species==='Sunflower' ? .026 : wet ? .024 : .021
+      const rise=species==='Daffodil' ? .092 : species==='Rose' ? .074 : .05
+      rings.forEach(([count,color,width,length,offset],layer)=>{
+        const cup=(species==='Rose'||species==='Lotus' ? .38 : .13)+layer*.23
+        for(let i=0;i<count;i++){
+          // Thin petals curve upward from the disk, with staggered inner tiers.
+          ball(color,offset*unit,layer*rise,0,.035,length*unit,width*unit,cup-Math.PI/2)
+            .rotateY(Math.PI/4+(i+layer*.5)*2*Math.PI/count)
+        }
+      })
+      if(center){
+        const [radius,color]=center
+        const r=radius*unit
+        ball(color,0,(rings.length-1)*rise+.035,0,r,.06,r)
+      }else if(species==='Rose'){
+        for(let i=0;i<3;i++){
+          ball('#ff98a0',.041,.135,.015,.028,.045,.067,.32).rotateY(i*2*Math.PI/3)
+        }
+      }
     }
     const opening=[.84,.9,.76,.88,1][step]
     for(const petal of parts.slice(head)){
       petal.scale(opening,opening,opening)
-      if(!wet && species!=='Bluebonnet')petal.rotateX(.42).rotateY(Math.PI/4)
+      if(!wet && species!=='Bluebonnet')petal.rotateX(species==='Tulip' ? .13 : .68).rotateY(Math.PI/4)
       petal.translate(0,h,0)
     }
     const size=.56+.11*step
