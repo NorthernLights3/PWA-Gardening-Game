@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'Task Garden',
         short_name: 'Task Garden',
-        description: 'Build a 7 × 7 garden and grow sunflowers.',
+        description: 'A totally free notes / tasks app with a fun twist. Keep your tasks organized via a charmingly, cute isometric garden.',
         theme_color: '#194c3b',
         background_color: '#81d3fa',
         display: 'standalone',
